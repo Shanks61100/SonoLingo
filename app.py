@@ -141,4 +141,4 @@ with gr.Blocks(title="SonoLingo", theme=theme) as app:
             out = gr.Audio(label="Download", type="filepath")
     btn.click(create_sonolingo_drill, inputs=[file_input, lang_drop, voice_input], outputs=out)
 
-app.launch()
+app.launch(auth=("teacher", "lingo2025"))
