@@ -9,7 +9,6 @@ import uuid
 
 # ==========================================
 # 🔐 SECURE KEY LOADING
-# Hugging Face will pull these from the "Settings" tab
 # ==========================================
 ELEVENLABS_KEY = os.getenv("ELEVEN_KEY")
 OPENAI_KEY = os.getenv("OPENAI_KEY")
@@ -56,7 +55,7 @@ def smart_segment_sentence(english, target, target_lang_name):
         return []
 
 # ==========================================
-# 🎙️ THE VOICE ENGINE (ElevenLabs)
+# 🎙️ THE VOICE ENGINE
 # ==========================================
 def generate_audio_segment(text, voice_id, stability):
     try:
@@ -73,11 +72,18 @@ def generate_audio_segment(text, voice_id, stability):
         return AudioSegment.silent(duration=500) 
 
 # ==========================================
-# 🏗️ THE DRILL BUILDER
+# 🏗️ THE DRILL BUILDER (With Password Check)
 # ==========================================
-def create_sonolingo_drill(file_obj, target_lang_name, voice_id):
+def create_sonolingo_drill(file_obj, target_lang_name, voice_id, access_password):
+    
+    # --- 🔒 PASSWORD CHECK ---
+    # Change "lingo2025" to whatever password you want the client to use
+    if access_password != "lingo2025":
+        raise gr.Error("⛔ WRONG PASSWORD. Please enter the correct Access Key.")
+    # -------------------------
+
     if not ELEVENLABS_KEY or not OPENAI_KEY:
-        raise gr.Error("API Keys are missing! Please add them in Hugging Face Settings.")
+        raise gr.Error("API Keys are missing! Check Settings.")
 
     if file_obj is None:
         raise gr.Error("Please upload a .txt file first.")
@@ -130,15 +136,17 @@ def create_sonolingo_drill(file_obj, target_lang_name, voice_id):
 theme = gr.themes.Soft(primary_hue="blue", secondary_hue="slate")
 with gr.Blocks(title="SonoLingo", theme=theme) as app:
     gr.Markdown("# 🎧 SonoLingo Beta")
-    gr.Markdown("1. Create a `.txt` file: `English | Target`\n2. Upload below.")
+    
     with gr.Row():
         with gr.Column():
+            # NEW PASSWORD BOX
+            password_input = gr.Textbox(label="🔑 Access Key (Required)", type="password", placeholder="Enter password here...")
+            
             file_input = gr.File(label="Upload Text File", type="binary")
             lang_drop = gr.Dropdown(["German", "French", "Spanish"], label="Language", value="German")
             voice_input = gr.Textbox(label="Voice ID", value="ErXwobaYiN019PkySvjV")
             btn = gr.Button("Generate Drill 🚀", variant="primary")
         with gr.Column():
             out = gr.Audio(label="Download", type="filepath")
-    btn.click(create_sonolingo_drill, inputs=[file_input, lang_drop, voice_input], outputs=out)
-
-app.launch(auth=("teacher", "lingo2025"))
+            
+    btn.click(create_
