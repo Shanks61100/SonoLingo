@@ -2,6 +2,7 @@ import gradio as gr
 from elevenlabs import VoiceSettings, ElevenLabs
 from pydub import AudioSegment
 from openai import OpenAI
+import pandas as pd
 import json
 import io
 import os
@@ -72,39 +73,65 @@ def generate_audio_segment(text, voice_id, stability):
         return AudioSegment.silent(duration=500) 
 
 # ==========================================
-# 🏗️ THE DRILL BUILDER (With Password Check)
+# 🏗️ THE DRILL BUILDER (Excel & Text Support)
 # ==========================================
-def create_sonolingo_drill(file_obj, target_lang_name, voice_id, access_password):
+def create_sonolingo_drill(file_path, target_lang_name, voice_id, access_password):
     
     # --- 🔒 PASSWORD CHECK ---
-    # Change "lingo2025" to whatever password you want
     if access_password != "lingo2025":
-        raise gr.Error("⛔ WRONG PASSWORD. Please enter the correct Access Key.")
-    # -------------------------
-
-    if not ELEVENLABS_KEY or not OPENAI_KEY:
-        raise gr.Error("API Keys are missing! Check Settings.")
-
-    if file_obj is None:
-        raise gr.Error("Please upload a .txt file first.")
-        
-    content = file_obj.decode("utf-8")
-    lines = content.split('\n')
+        raise gr.Error("⛔ WRONG PASSWORD.")
     
+    if not ELEVENLABS_KEY or not OPENAI_KEY:
+        raise gr.Error("API Keys are missing!")
+
+    if file_path is None:
+        raise gr.Error("Please upload a file first.")
+        
+    # --- 📂 FILE PROCESSING LOGIC ---
+    sentences = [] # Will store tuples: (English, Target)
+
+    # CHECK IF EXCEL (.xlsx)
+    if file_path.endswith(".xlsx"):
+        try:
+            # Read Excel (No headers assumed, Col A=English, Col B=Target)
+            df = pd.read_excel(file_path, header=None)
+            for index, row in df.iterrows():
+                # Make sure we have at least 2 columns and they aren't empty
+                if pd.notna(row[0]) and pd.notna(row[1]):
+                    sentences.append((str(row[0]).strip(), str(row[1]).strip()))
+        except Exception as e:
+            raise gr.Error(f"Error reading Excel file: {e}")
+
+    # CHECK IF TEXT (.txt)
+    else:
+        try:
+            with open(file_path, "r", encoding="utf-8") as f:
+                content = f.read()
+            lines = content.split('\n')
+            for line in lines:
+                if "|" in line:
+                    parts = line.split("|")
+                    sentences.append((parts[0].strip(), parts[1].strip()))
+        except Exception as e:
+            raise gr.Error(f"Error reading Text file: {e}")
+
+    # If no sentences found
+    if not sentences:
+        raise gr.Error("No valid sentences found! Check your file format.")
+
+    # --- 🔊 AUDIO GENERATION LOOP ---
     final_audio = AudioSegment.empty()
     pause_long = AudioSegment.silent(duration=1500)
     pause_short = AudioSegment.silent(duration=800)
     pause_burst = AudioSegment.silent(duration=150)
     en_voice = "21m00Tcm4TlvDq8ikWAM" 
 
-    for line in lines:
-        if "|" not in line: continue
-        parts = line.split("|")
-        english_sent = parts[0].strip()
-        target_sent = parts[1].strip()
+    for english_sent, target_sent in sentences:
         
+        # 1. Ask AI to segment the sentence
         segments = smart_segment_sentence(english_sent, target_sent, target_lang_name)
         
+        # 2. Generate Audio for each segment
         for item in segments:
             en_text = item['en']
             tg_text = item['tg']
@@ -139,10 +166,11 @@ with gr.Blocks(title="SonoLingo", theme=theme) as app:
     
     with gr.Row():
         with gr.Column():
-            # NEW PASSWORD BOX
             password_input = gr.Textbox(label="🔑 Access Key (Required)", type="password", placeholder="Enter password here...")
             
-            file_input = gr.File(label="Upload Text File", type="binary")
+            # UPDATED: type="filepath" handles both Excel and Text correctly
+            file_input = gr.File(label="Upload File (.xlsx or .txt)", type="filepath")
+            
             lang_drop = gr.Dropdown(["German", "French", "Spanish"], label="Language", value="German")
             voice_input = gr.Textbox(label="Voice ID", value="ErXwobaYiN019PkySvjV")
             btn = gr.Button("Generate Drill 🚀", variant="primary")
