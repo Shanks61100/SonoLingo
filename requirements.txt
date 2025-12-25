@@ -2,3 +2,5 @@ openai
 elevenlabs
 pydub
 gradio
+pandas
+openpyxl
