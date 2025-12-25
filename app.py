@@ -54,24 +54,24 @@ BGM_LINKS = {
 }
 
 # ==========================================
-# 😊 SETTINGS (THE EMOTION FIX)
+# 😊 SETTINGS (STRICT SEPARATION)
 # ==========================================
-# FIX: Drastically lowered 'stability' to unlock real emotions.
-# FIX: Increased 'style' to force acting.
 
+# 1. GUIDE SETTINGS (English)
+# High Stability (0.90) = Crisp, Clear, "Want to" (Not "Wantuhh")
+GUIDE_SETTINGS = {"stability": 0.90, "style": 0.0, "similarity": 0.8}
+
+# 2. EMOTION PRESETS (German/Target)
+# Low Stability (0.35 - 0.50) = Real Emotion, Breath, Cracks.
 EMOTION_PRESETS = {
-    "Calm":          {"stability": 0.50, "style": 0.30}, # Lowered from 0.90 (Fixes "Aye" error)
+    "Calm":          {"stability": 0.50, "style": 0.40}, 
     "Friendly":      {"stability": 0.45, "style": 0.55},
-    "Happy":         {"stability": 0.35, "style": 0.70}, # Very expressive
-    "Curious":       {"stability": 0.40, "style": 0.50},
-    "Encouraging":   {"stability": 0.40, "style": 0.45},
-    "Understanding": {"stability": 0.45, "style": 0.30},
-    "Professional":  {"stability": 0.60, "style": 0.20} 
+    "Happy":         {"stability": 0.40, "style": 0.65}, # High emotion
+    "Curious":       {"stability": 0.45, "style": 0.45},
+    "Encouraging":   {"stability": 0.45, "style": 0.45},
+    "Understanding": {"stability": 0.55, "style": 0.30},
+    "Professional":  {"stability": 0.70, "style": 0.20} 
 }
-
-# GUIDE FIX: Lowered stability to 0.55. 
-# 0.95 was causing "Ich" to be pronounced as "Aye".
-GUIDE_SETTINGS = {"stability": 0.55, "style": 0.20}
 
 MOOD_POOLS = {
     "Calm / Relaxed": ["Calm", "Professional", "Understanding", "Friendly"],
@@ -89,18 +89,17 @@ except Exception as e:
     print(f"Startup Error: {e}")
 
 # ==========================================
-# 🧠 THE BRAIN (SEGMENTATION FIX)
+# 🧠 THE BRAIN
 # ==========================================
 def smart_segment_sentence(english, target, target_lang_name):
     if not english or not target: return []
     
-    # FIX: Prompt now explicitly demands the 'tg' field remains in the target language.
     prompt = f"""
     I have a sentence in English: "{english}" 
     and its translation in {target_lang_name}: "{target}".
 
     Break this into a teaching sequence JSON.
-    CRITICAL INSTRUCTION: The 'tg' field MUST REMAIN IN {target_lang_name}. Do NOT translate it back to English.
+    CRITICAL: The 'tg' field MUST be in {target_lang_name}. Do NOT translate it back to English.
 
     Return ONLY valid JSON:
     {{
@@ -119,33 +118,46 @@ def smart_segment_sentence(english, target, target_lang_name):
         data = json.loads(response.choices[0].message.content)
         return data.get('pairs', [])
     except Exception as e:
-        print(f"GPT Segmentation Error: {e}")
-        # Fallback: Return the whole sentence correctly
+        print(f"GPT Error: {e}")
         return [{"en": english, "tg": target}]
 
 # ==========================================
-# 🎙️ AUDIO GENERATOR
+# 🎙️ AUDIO GENERATOR (FIXED)
 # ==========================================
 def generate_audio_segment(text, voice_id, emotion_name="Calm", is_guide=False):
     if not text or len(text.strip()) == 0:
         return AudioSegment.silent(duration=100)
 
-    # 1. Select Settings
+    # 1. APPLY SETTINGS
     if is_guide:
-        settings = GUIDE_SETTINGS
+        # English Guide: HIGH stability (Clean)
+        s_val = GUIDE_SETTINGS["stability"]
+        st_val = GUIDE_SETTINGS["style"]
+        sim_val = GUIDE_SETTINGS["similarity"]
+        # No text modification for English
+        final_text = text
     else:
+        # German Target: LOW stability (Emotional)
         settings = EMOTION_PRESETS.get(emotion_name, EMOTION_PRESETS["Calm"])
+        s_val = settings["stability"]
+        st_val = settings["style"]
+        sim_val = 0.75
+        
+        # --- FIX FOR "AYE" vs "ICH" ---
+        # We prepend a pause "..." or ".." to the text.
+        # This prevents the "Cold Start" bug where the AI guesses English for the first syllable.
+        final_text = f".. {text}"
 
     try:
-        # 2. Generate
+        # 2. GENERATE
         audio_gen = client_el.text_to_speech.convert(
             voice_id=voice_id,
-            text=text,
-            model_id="eleven_multilingual_v2", # Ensures "Ich" is German
+            text=final_text,
+            model_id="eleven_multilingual_v2", 
             voice_settings=VoiceSettings(
-                stability=settings["stability"], 
-                similarity_boost=0.75, 
-                style=settings["style"],
+                stability=s_val, 
+                similarity_boost=sim_val, 
+                style=st_val,
                 use_speaker_boost=True
             )
         )
@@ -168,7 +180,7 @@ def add_background_music(voice_audio, bgm_name):
         response = requests.get(url)
         bgm_data = io.BytesIO(response.content)
         bgm_seg = AudioSegment.from_file(bgm_data, format="mp3")
-        bgm_seg = bgm_seg - 22 # Lower volume
+        bgm_seg = bgm_seg - 22 
         
         voice_len = len(voice_audio)
         bgm_len = len(bgm_seg)
@@ -179,7 +191,6 @@ def add_background_music(voice_audio, bgm_name):
         
         return voice_audio.overlay(bgm_final)
     except Exception as e:
-        print(f"BGM Error: {e}")
         return voice_audio
 
 # ==========================================
@@ -187,9 +198,6 @@ def add_background_music(voice_audio, bgm_name):
 # ==========================================
 def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_type, bgm_type, access_password):
     
-    # 1. Checks
-    if not access_password:
-        raise gr.Error("⚠️ Password missing!")
     if access_password != "lingo2025":
         raise gr.Error("⛔ WRONG PASSWORD.")
     if not ELEVENLABS_KEY or not OPENAI_KEY:
@@ -198,7 +206,6 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
         raise gr.Error("Please upload a file.")
         
     sentences = [] 
-    # Excel Loading
     if file_path.endswith(".xlsx"):
         try:
             df = pd.read_excel(file_path, header=None)
@@ -207,7 +214,6 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
                     sentences.append((str(row[0]).strip(), str(row[1]).strip()))
         except Exception as e:
             raise gr.Error(f"Error reading Excel: {e}")
-    # Text Loading
     else: 
         try:
             with open(file_path, "r", encoding="utf-8") as f:
@@ -219,7 +225,7 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
         except Exception as e:
             raise gr.Error(f"Error reading Text file: {e}")
 
-    # 2. Config
+    # Config
     clean_voice_name = str(voice_pair_name).strip()
     if clean_voice_name in VOICE_PAIRS:
         pair = VOICE_PAIRS[clean_voice_name]
@@ -231,10 +237,8 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
     
     available_emotions = MOOD_POOLS.get(mood_type, MOOD_POOLS["Mixed / Natural"])
     
-    # 3. Generate
     final_audio = AudioSegment.empty()
     
-    # Timings
     pause_long = AudioSegment.silent(duration=1800) 
     pause_short = AudioSegment.silent(duration=1100)
     pause_micro = AudioSegment.silent(duration=600)
@@ -248,11 +252,10 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
             tg_text = item.get('tg', '')
             if not en_text or not tg_text: continue
 
-            # --- A. GUIDE (English) ---
+            # A. GUIDE (English) - High Stability
             en_audio = generate_audio_segment(en_text, source_voice_id, is_guide=True)
             
-            # --- B. TARGET (German/French etc) ---
-            # Randomly picking emotions to avoid "flat" sound
+            # B. TARGET (German) - Low Stability (Emotional)
             emo_1 = random.choice(available_emotions)
             tg_audio_1 = generate_audio_segment(tg_text, target_voice_id, emotion_name=emo_1)
             
@@ -263,8 +266,7 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
             final_audio += en_audio + pause_short + tg_audio_1 + pause_long
             final_audio += en_audio + pause_short + tg_audio_2 + pause_long
             
-            # --- C. THE BURST (Rapid Fire) ---
-            # Using 'Curious' and 'Happy' because they have lower stability now (more natural)
+            # C. BURST
             b1 = generate_audio_segment(tg_text, target_voice_id, "Calm") 
             b2 = generate_audio_segment(f"{tg_text}?", target_voice_id, "Curious") 
             b3 = generate_audio_segment(f"{tg_text}!", target_voice_id, "Happy") 
@@ -289,7 +291,6 @@ with gr.Blocks(title="SonoLingo Final", theme=theme) as app:
     with gr.Row():
         with gr.Column():
             password_input = gr.Textbox(label="🔑 Access Key", type="password", placeholder="Enter Password...")
-            
             file_input = gr.File(label="Upload File", type="filepath")
             
             with gr.Row():
