@@ -282,9 +282,6 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
             final_audio += b1 + pause_micro + b2 + pause_micro + b3
             final_audio += pause_long
             
-            # YIELD for Stop Button
-            yield final_audio
-
     if bgm_type != "None":
         final_audio = add_background_music(final_audio, bgm_type)
 
