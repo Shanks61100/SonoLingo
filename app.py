@@ -7,6 +7,7 @@ import json
 import io
 import os
 import uuid
+import requests  # Needed to download BGM
 
 # ==========================================
 # 🔐 SECURE KEY LOADING
@@ -15,27 +16,34 @@ ELEVENLABS_KEY = os.getenv("ELEVEN_KEY")
 OPENAI_KEY = os.getenv("OPENAI_KEY")
 
 # ==========================================
+# 🎵 BGM LIBRARY (Royalty Free Links)
+# ==========================================
+# These are direct MP3 links. You can replace them with your own hosted URLs later.
+BGM_LINKS = {
+    "None": None,
+    "Relaxing": "https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3", # Soft Piano
+    "Focus": "https://cdn.pixabay.com/download/audio/2022/03/15/audio_c8c8a73467.mp3",    # Binaural/Ambient
+    "Melody": "https://cdn.pixabay.com/download/audio/2022/01/18/audio_d0a13f69d2.mp3",   # Guitar/Acoustic
+    "EDM": "https://cdn.pixabay.com/download/audio/2022/03/10/audio_55b2909f2e.mp3"       # Upbeat
+}
+
+# ==========================================
 # 🎭 VOICE & MOOD CONFIGURATION
 # ==========================================
-
-# 1. Voice Library (Map user choice to ElevenLabs IDs)
 VOICE_MAP = {
     "Male (Standard)": "ErXwobaYiN019PkySvjV",   # Antoni
     "Female (Standard)": "21m00Tcm4TlvDq8ikWAM", # Rachel
-    "Child (Young)": "SOYHLrjzK2X1ezoPC6cr",     # Harry/Young
+    "Child (Young)": "SOYHLrjzK2X1ezoPC6cr",     # Harry
     "Teacher (Warm)": "IKne3meq5aSn9XLyUdCD",    # Charlie
     "Professional (Deep)": "TxGEqnHWrfWFTfGW9XjX" # Josh
 }
 
-# 2. Mood Engine (Map user choice to Settings)
-# Stability: High (1.0) = Monotone/Calm. Low (0.3) = Expressive/Emotional.
-# Speed: 1.0 = Normal. 0.85 = Relaxed. 1.1 = Energetic.
 MOOD_MAP = {
-    "Calm":      {"stability": 0.90, "style": 0.0, "speed": 0.90}, # Very steady, slightly slow
-    "Relaxing":  {"stability": 0.95, "style": 0.0, "speed": 0.85}, # Super steady, very slow (Hypnotic)
-    "Happy":     {"stability": 0.35, "style": 0.6, "speed": 1.00}, # Varied pitch, expressive
-    "Fun":       {"stability": 0.30, "style": 0.8, "speed": 1.05}, # Highly variable, bouncy
-    "Energetic": {"stability": 0.50, "style": 0.5, "speed": 1.15}  # Punchy, fast
+    "Calm":      {"stability": 0.90, "style": 0.0, "speed": 0.90}, 
+    "Relaxing":  {"stability": 0.95, "style": 0.0, "speed": 0.85}, 
+    "Happy":     {"stability": 0.40, "style": 0.6, "speed": 1.00}, 
+    "Fun":       {"stability": 0.30, "style": 0.8, "speed": 1.05}, 
+    "Energetic": {"stability": 0.50, "style": 0.5, "speed": 1.15} 
 }
 
 # ==========================================
@@ -48,7 +56,7 @@ except Exception as e:
     print(f"Startup Error: Keys missing? {e}")
 
 # ==========================================
-# 🧠 THE BRAIN (GPT-4o-mini)
+# 🧠 THE BRAIN
 # ==========================================
 def smart_segment_sentence(english, target, target_lang_name):
     prompt = f"""
@@ -80,21 +88,18 @@ def smart_segment_sentence(english, target, target_lang_name):
         return []
 
 # ==========================================
-# 🎙️ THE VOICE ENGINE (With Speed & Mood Control)
+# 🎙️ AUDIO GENERATOR
 # ==========================================
 def generate_audio_segment(text, voice_id, mood_settings, is_burst=False):
     try:
-        # Unpack settings
         stability = mood_settings["stability"]
         style = mood_settings["style"]
         speed = mood_settings["speed"]
 
-        # If it's the "Burst" mode (Ich, Ich, Ich), we force it to be faster/punchier
         if is_burst:
-            speed = max(speed, 1.1) 
-            stability = max(stability - 0.2, 0.3) # Make it more expressive
+            speed = max(speed, 1.15) 
+            stability = max(stability - 0.2, 0.3)
 
-        # Generate raw audio from ElevenLabs
         audio_gen = client_el.text_to_speech.convert(
             voice_id=voice_id,
             text=text,
@@ -104,7 +109,6 @@ def generate_audio_segment(text, voice_id, mood_settings, is_burst=False):
         audio_data = io.BytesIO(b"".join(audio_gen))
         seg = AudioSegment.from_file(audio_data, format="mp3")
         
-        # Apply Speed Change (Pydub trick)
         if speed != 1.0:
             new_rate = int(seg.frame_rate * speed)
             seg = seg._spawn(seg.raw_data, overrides={'frame_rate': new_rate})
@@ -116,11 +120,50 @@ def generate_audio_segment(text, voice_id, mood_settings, is_burst=False):
         return AudioSegment.silent(duration=500) 
 
 # ==========================================
-# 🏗️ THE DRILL BUILDER
+# 🎶 BGM MIXER
 # ==========================================
-def create_sonolingo_drill(file_path, target_lang_name, voice_type, mood_type, access_password):
+def add_background_music(voice_audio, bgm_name):
+    url = BGM_LINKS.get(bgm_name)
+    if not url:
+        return voice_audio # No music selected
+
+    try:
+        # 1. Download the MP3
+        print(f"Downloading BGM: {bgm_name}...")
+        response = requests.get(url)
+        bgm_data = io.BytesIO(response.content)
+        bgm_seg = AudioSegment.from_file(bgm_data, format="mp3")
+        
+        # 2. Adjust Volume (Background should be quiet)
+        bgm_seg = bgm_seg - 18 # Reduce by 18dB
+        
+        # 3. Loop BGM to match Voice length
+        voice_len = len(voice_audio)
+        bgm_len = len(bgm_seg)
+        
+        # Loop enough times to cover the voice
+        loops = (voice_len // bgm_len) + 2
+        bgm_looped = bgm_seg * loops
+        
+        # Cut to exact length
+        bgm_final = bgm_looped[:voice_len + 1000] # Add 1 sec fade out buffer
+        
+        # 4. Fade out
+        bgm_final = bgm_final.fade_out(2000)
+        
+        # 5. Overlay
+        mixed = voice_audio.overlay(bgm_final)
+        return mixed
+        
+    except Exception as e:
+        print(f"BGM Error: {e}")
+        return voice_audio
+
+# ==========================================
+# 🏗️ MAIN LOGIC
+# ==========================================
+def create_sonolingo_drill(file_path, target_lang_name, voice_type, mood_type, bgm_type, access_password):
     
-    # --- 🔒 PASSWORD CHECK ---
     if access_password != "lingo2025":
         raise gr.Error("⛔ WRONG PASSWORD.")
     
@@ -130,7 +173,7 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_type, mood_type, a
     if file_path is None:
         raise gr.Error("Please upload a file first.")
         
-    # --- 📂 FILE PROCESSING ---
+    # --- FILE READ ---
     sentences = [] 
     if file_path.endswith(".xlsx"):
         try:
@@ -152,85 +195,86 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_type, mood_type, a
         except Exception as e:
             raise gr.Error(f"Error reading Text file: {e}")
 
-    # --- 🎭 RESOLVE SETTINGS ---
-    selected_voice_id = VOICE_MAP.get(voice_type, "ErXwobaYiN019PkySvjV") # Default to Male
+    # --- SETTINGS ---
+    # !! WHOLE AUDIO CHANGE !!
+    # We now use this voice_id for BOTH English and Target
+    main_voice_id = VOICE_MAP.get(voice_type, "ErXwobaYiN019PkySvjV") 
+    
     selected_mood = MOOD_MAP.get(mood_type, MOOD_MAP["Calm"])
     
-    english_guide_voice = "21m00Tcm4TlvDq8ikWAM" # Rachel (English) - always consistent
-    
-    # --- 🔊 AUDIO GENERATION LOOP ---
+    # --- GENERATION ---
     final_audio = AudioSegment.empty()
     
-    # Pauses (Adjusted for "Calm" feel)
     pause_long = AudioSegment.silent(duration=1500) 
     pause_short = AudioSegment.silent(duration=800)
     pause_micro = AudioSegment.silent(duration=200)
 
     for english_sent, target_sent in sentences:
         
-        # 1. Ask AI to segment
+        # AI Segmentation
         segments = smart_segment_sentence(english_sent, target_sent, target_lang_name)
         
-        # 2. Generate Audio
         for item in segments:
             en_text = item['en']
             tg_text = item['tg']
             
-            # Use "Relaxed" settings for the English guide regardless of user mood (keeps it grounded)
-            guide_settings = MOOD_MAP["Relaxing"]
+            # 1. English (Now uses MAIN VOICE)
+            en_audio = generate_audio_segment(en_text, main_voice_id, selected_mood)
             
-            # --- DRILL PATTERN ---
+            # 2. Target (Uses MAIN VOICE)
+            tg_audio = generate_audio_segment(tg_text, main_voice_id, selected_mood)
             
-            # A. First Repetition (Slow & Clear)
-            en_audio = generate_audio_segment(en_text, english_guide_voice, guide_settings)
-            tg_audio = generate_audio_segment(tg_text, selected_voice_id, selected_mood)
+            # --- PATTERN ---
             
+            # Rep 1
             final_audio += en_audio + pause_short + tg_audio + pause_long
             
-            # B. Second Repetition (Slightly Faster)
-            # We reuse the audio but cut the pause to make it flow
+            # Rep 2
             final_audio += en_audio + pause_short + tg_audio + pause_long
             
-            # C. The Burst (Target Language Only - 3x)
-            # Uses the "Burst" logic (faster/punchier)
-            burst_1 = generate_audio_segment(tg_text, selected_voice_id, selected_mood, is_burst=True)
-            burst_2 = generate_audio_segment(f"{tg_text}?", selected_voice_id, selected_mood, is_burst=True) # Inflection change
-            burst_3 = generate_audio_segment(f"{tg_text}!", selected_voice_id, selected_mood, is_burst=True) # Inflection change
+            # Burst (Target 3x)
+            burst_1 = generate_audio_segment(tg_text, main_voice_id, selected_mood, is_burst=True)
+            burst_2 = generate_audio_segment(f"{tg_text}?", main_voice_id, selected_mood, is_burst=True)
+            burst_3 = generate_audio_segment(f"{tg_text}!", main_voice_id, selected_mood, is_burst=True)
 
             final_audio += burst_1 + pause_micro + burst_2 + pause_micro + burst_3
             
-            # End of segment pause
             final_audio += pause_long
 
-    out_name = f"SonoLingo_{mood_type}_{uuid.uuid4().hex[:6]}.mp3"
+    # --- MIX BACKGROUND MUSIC ---
+    if bgm_type != "None":
+        final_audio = add_background_music(final_audio, bgm_type)
+
+    out_name = f"SonoLingo_Full_{uuid.uuid4().hex[:6]}.mp3"
     final_audio.export(out_name, format="mp3")
     return out_name
 
 # ==========================================
-# 🎨 USER INTERFACE
+# 🎨 UI
 # ==========================================
 theme = gr.themes.Soft(primary_hue="blue", secondary_hue="slate")
-with gr.Blocks(title="SonoLingo Pro", theme=theme) as app:
-    gr.Markdown("# 🎧 SonoLingo Pro")
+with gr.Blocks(title="SonoLingo Ultimate", theme=theme) as app:
+    gr.Markdown("# 🎧 SonoLingo Ultimate")
     
     with gr.Row():
         with gr.Column():
             password_input = gr.Textbox(label="🔑 Access Key", type="password")
             
-            # 1. File Upload
-            file_input = gr.File(label="Upload File (.xlsx or .txt)", type="filepath")
+            file_input = gr.File(label="Upload File", type="filepath")
             
-            # 2. Configuration Dropdowns
             with gr.Row():
                 lang_drop = gr.Dropdown(["German", "French", "Spanish", "Italian"], label="Target Language", value="German")
-                voice_drop = gr.Dropdown(list(VOICE_MAP.keys()), label="Voice Type", value="Male (Standard)")
-                mood_drop = gr.Dropdown(list(MOOD_MAP.keys()), label="Mood / Vibe", value="Calm")
+                voice_drop = gr.Dropdown(list(VOICE_MAP.keys()), label="🎙️ Voice (Whole Audio)", value="Male (Standard)")
+            
+            with gr.Row():
+                mood_drop = gr.Dropdown(list(MOOD_MAP.keys()), label="😊 Mood", value="Calm")
+                bgm_drop = gr.Dropdown(list(BGM_LINKS.keys()), label="🎵 Background Music", value="Relaxing")
 
-            btn = gr.Button("Generate Drill 🚀", variant="primary")
+            btn = gr.Button("Generate Full Drill 🚀", variant="primary")
         
         with gr.Column():
             out = gr.Audio(label="Download Result", type="filepath")
             
-    btn.click(create_sonolingo_drill, inputs=[file_input, lang_drop, voice_drop, mood_drop, password_input], outputs=out)
+    btn.click(create_sonolingo_drill, inputs=[file_input, lang_drop, voice_drop, mood_drop, bgm_drop, password_input], outputs=out)
 
 app.launch()
