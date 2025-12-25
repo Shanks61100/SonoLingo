@@ -16,55 +16,58 @@ ELEVENLABS_KEY = os.getenv("ELEVEN_KEY")
 OPENAI_KEY = os.getenv("OPENAI_KEY")
 
 # ==========================================
-# 🎭 VOICE TEAMS (The "Cast")
+# 🎭 VOICE TEAMS (The "Warm & Friendly" Cast)
 # ==========================================
-# We use only the most reliable Standard voices here to prevent silence errors.
+# Swapped "Standard" voices for "Conversational" voices (Charlie/Mimi)
+# These voices naturally have more pitch modulation.
+
 VOICE_PAIRS = {
-    "Male (Standard)": {
-        "source": "21m00Tcm4TlvDq8ikWAM",  # Rachel (English Guide)
-        "target": "ErXwobaYiN019PkySvjV"   # Antoni (German Learner)
+    "Male (Friendly)": {
+        "source": "IKne3meq5aSn9XLyUdCD",  # Charlie (Warm/Conversational Male)
+        "target": "N2lVS1w4Ejp13jTc3m5t"   # Callum (Friendly/Roleplay Male)
     },
-    "Female (Standard)": {
-        "source": "ErXwobaYiN019PkySvjV",  # Antoni (English Guide)
-        "target": "21m00Tcm4TlvDq8ikWAM"   # Rachel (German Learner)
+    "Female (Happy)": {
+        "source": "21m00Tcm4TlvDq8ikWAM",  # Rachel (Clear Guide)
+        "target": "zrHiDhphv9ZnVXBqCLjf"   # Mimi (Very bright/happy/childlike)
     },
-    "Child (Fun)": {
-        "source": "21m00Tcm4TlvDq8ikWAM",  # Rachel (Teacher)
+    "Mixed Pair (Dynamic)": {
+        "source": "21m00Tcm4TlvDq8ikWAM",  # Rachel (Female Guide)
+        "target": "IKne3meq5aSn9XLyUdCD"   # Charlie (Male Learner)
+    },
+    "Child (Playful)": {
+        "source": "IKne3meq5aSn9XLyUdCD",  # Charlie (Teacher)
         "target": "SOYHLrjzK2X1ezoPC6cr"   # Harry (Child)
-    },
-    "Teacher (Warm)": {
-        "source": "ErXwobaYiN019PkySvjV",  # Antoni (Student)
-        "target": "IKne3meq5aSn9XLyUdCD"   # Charlie (Professor)
-    },
-    "Professional (Deep)": {
-        "source": "FGY2WhTYpPnrIDTdsKH5",  # Laura (English Narrator)
-        "target": "TxGEqnHWrfWFTfGW9XjX"   # Josh (Deep German)
     }
 }
 
 # ==========================================
-# 🎵 BGM LIBRARY
+# 🎵 BGM LIBRARY (Background Vibe)
 # ==========================================
 BGM_LINKS = {
     "None": None,
     "Relaxing (Piano)": "https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3",
     "Focus (Ambient)": "https://cdn.pixabay.com/download/audio/2022/03/15/audio_c8c8a73467.mp3",
-    "Melody (Guitar)": "https://cdn.pixabay.com/download/audio/2022/01/18/audio_d0a13f69d2.mp3",
-    "Upbeat (EDM)": "https://cdn.pixabay.com/download/audio/2022/03/10/audio_55b2909f2e.mp3"
+    "Happy (Guitar)": "https://cdn.pixabay.com/download/audio/2022/01/18/audio_d0a13f69d2.mp3",
+    "Upbeat (Pop)": "https://cdn.pixabay.com/download/audio/2022/03/10/audio_55b2909f2e.mp3"
 }
 
 # ==========================================
-# 😊 MOOD SETTINGS
+# 😊 HYPER-EXPRESSIVE MOOD SETTINGS
 # ==========================================
-# We removed the 'style' parameter to prevent API errors
+# KEY CHANGE: High 'style' + Low 'stability' = Human Emotion
+# Stability: Lower (0.3) allows more random pitch changes (modulation).
+# Style: Higher (0.8) forces the AI to "act" more rather than read.
+
 MOOD_MAP = {
-    "Calm":      {"stability": 0.90, "speed": 0.90}, 
-    "Relaxing":  {"stability": 0.95, "speed": 0.85}, 
-    "Happy":     {"stability": 0.40, "speed": 1.00}, 
-    "Fun":       {"stability": 0.35, "speed": 1.05}, 
-    "Energetic": {"stability": 0.50, "speed": 1.15} 
+    "Friendly":  {"stability": 0.40, "style": 0.65, "speed": 1.00}, 
+    "Happy":     {"stability": 0.30, "style": 0.80, "speed": 1.05}, # Very expressive
+    "Excited":   {"stability": 0.30, "style": 0.90, "speed": 1.10}, # High modulation
+    "Calm":      {"stability": 0.85, "style": 0.30, "speed": 0.90}, 
+    "Relaxed":   {"stability": 0.90, "style": 0.20, "speed": 0.85}
 }
-GUIDE_SETTINGS = {"stability": 0.95, "speed": 0.95}
+
+# The Guide (English) is always warm but clear
+GUIDE_SETTINGS = {"stability": 0.60, "style": 0.50, "speed": 0.95}
 
 # ==========================================
 # ⚙️ CLIENT SETUP
@@ -76,12 +79,10 @@ except Exception as e:
     print(f"Startup Error: {e}")
 
 # ==========================================
-# 🧠 THE BRAIN (With Fallback)
+# 🧠 THE BRAIN
 # ==========================================
 def smart_segment_sentence(english, target, target_lang_name):
-    # Safety check: if inputs are empty, return empty list
-    if not english or not target:
-        return []
+    if not english or not target: return []
 
     prompt = f"""
     Act as a linguistic drill instructor. I have a sentence in English: "{english}" 
@@ -108,31 +109,37 @@ def smart_segment_sentence(english, target, target_lang_name):
         data = json.loads(response.choices[0].message.content)
         return data.get('pairs', [])
     except Exception as e:
-        print(f"OpenAI Error: {e}")
-        # Fallback: If AI fails, just return the full sentence pair
+        # Fallback
         return [{"en": english, "tg": target}]
 
 # ==========================================
-# 🎙️ AUDIO GENERATOR (Robust)
+# 🎙️ AUDIO GENERATOR (Hyper-Expressive)
 # ==========================================
 def generate_audio_segment(text, voice_id, mood_settings, is_burst=False):
     if not text or len(text.strip()) == 0:
-        return AudioSegment.silent(duration=100) # Skip empty text
+        return AudioSegment.silent(duration=100)
 
     try:
         stability = mood_settings["stability"]
+        style = mood_settings["style"]
         speed = mood_settings["speed"]
 
+        # BURST MODE: We force extreme modulation here
         if is_burst:
-            speed = max(speed, 1.15) 
-            stability = max(stability - 0.2, 0.3)
+            speed = max(speed, 1.10) 
+            stability = 0.30 # Force low stability for pitch variation
+            style = 0.85     # Force high acting style
 
-        # Removed 'style' to ensure compatibility with all accounts
         audio_gen = client_el.text_to_speech.convert(
             voice_id=voice_id,
             text=text,
             model_id="eleven_multilingual_v2",
-            voice_settings=VoiceSettings(stability=stability, similarity_boost=0.75)
+            voice_settings=VoiceSettings(
+                stability=stability, 
+                similarity_boost=0.5, # Lowering this helps emotion shine through
+                style=style,
+                use_speaker_boost=True
+            )
         )
         audio_data = io.BytesIO(b"".join(audio_gen))
         seg = AudioSegment.from_file(audio_data, format="mp3")
@@ -144,7 +151,7 @@ def generate_audio_segment(text, voice_id, mood_settings, is_burst=False):
             
         return seg
     except Exception as e:
-        print(f"Voice Gen Error for text '{text}': {e}")
+        print(f"Gen Error: {e}")
         return AudioSegment.silent(duration=500) 
 
 # ==========================================
@@ -155,12 +162,12 @@ def add_background_music(voice_audio, bgm_name):
     if not url: return voice_audio 
 
     try:
-        print(f"Downloading BGM: {bgm_name}...")
         response = requests.get(url)
         bgm_data = io.BytesIO(response.content)
         bgm_seg = AudioSegment.from_file(bgm_data, format="mp3")
         
-        bgm_seg = bgm_seg - 18 
+        # Volume Check: Background must be subtle
+        bgm_seg = bgm_seg - 19 
         
         voice_len = len(voice_audio)
         bgm_len = len(bgm_seg)
@@ -173,7 +180,6 @@ def add_background_music(voice_audio, bgm_name):
         mixed = voice_audio.overlay(bgm_final)
         return mixed
     except Exception as e:
-        print(f"BGM Error: {e}")
         return voice_audio
 
 # ==========================================
@@ -195,7 +201,6 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
         try:
             df = pd.read_excel(file_path, header=None)
             for index, row in df.iterrows():
-                # Ensure we convert to string and strip whitespace
                 if pd.notna(row[0]) and pd.notna(row[1]):
                     sentences.append((str(row[0]).strip(), str(row[1]).strip()))
         except Exception as e:
@@ -211,12 +216,12 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
         except Exception as e:
             raise gr.Error(f"Error reading Text file: {e}")
 
-    # Voice & Mood Setup
-    pair = VOICE_PAIRS.get(voice_pair_name, VOICE_PAIRS["Male (Standard)"])
+    # Settings
+    pair = VOICE_PAIRS.get(voice_pair_name, VOICE_PAIRS["Male (Friendly)"])
     source_voice_id = pair["source"]
     target_voice_id = pair["target"]
     
-    selected_mood = MOOD_MAP.get(mood_type, MOOD_MAP["Calm"])
+    selected_mood = MOOD_MAP.get(mood_type, MOOD_MAP["Friendly"])
     
     # Generate
     final_audio = AudioSegment.empty()
@@ -230,14 +235,13 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
         segments = smart_segment_sentence(english_sent, target_sent, target_lang_name)
         
         for item in segments:
-            # Fallback if keys are missing from AI
             en_text = item.get('en', '')
             tg_text = item.get('tg', '')
             
-            # --- SOURCE (English) ---
+            # 1. Source (English Guide)
             en_audio = generate_audio_segment(en_text, source_voice_id, GUIDE_SETTINGS)
             
-            # --- TARGET (German) ---
+            # 2. Target (Foreign Speaker - EXPRESSIVE)
             tg_audio = generate_audio_segment(tg_text, target_voice_id, selected_mood)
             
             # Rep 1
@@ -246,7 +250,7 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
             # Rep 2
             final_audio += en_audio + pause_short + tg_audio + pause_long
             
-            # Burst
+            # Burst (Highly Modulated)
             burst_1 = generate_audio_segment(tg_text, target_voice_id, selected_mood, is_burst=True)
             burst_2 = generate_audio_segment(f"{tg_text}?", target_voice_id, selected_mood, is_burst=True)
             burst_3 = generate_audio_segment(f"{tg_text}!", target_voice_id, selected_mood, is_burst=True)
@@ -259,7 +263,7 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
     if bgm_type != "None":
         final_audio = add_background_music(final_audio, bgm_type)
 
-    out_name = f"SonoLingo_Fixed_{uuid.uuid4().hex[:6]}.mp3"
+    out_name = f"SonoLingo_Expressive_{uuid.uuid4().hex[:6]}.mp3"
     final_audio.export(out_name, format="mp3")
     return out_name
 
@@ -267,22 +271,21 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
 # 🎨 UI
 # ==========================================
 theme = gr.themes.Soft(primary_hue="blue", secondary_hue="slate")
-with gr.Blocks(title="SonoLingo Ultimate", theme=theme) as app:
-    gr.Markdown("# 🎧 SonoLingo Ultimate (Fixed)")
+with gr.Blocks(title="SonoLingo Expressive", theme=theme) as app:
+    gr.Markdown("# 🎧 SonoLingo Expressive")
     
     with gr.Row():
         with gr.Column():
             password_input = gr.Textbox(label="🔑 Access Key", type="password")
-            
             file_input = gr.File(label="Upload File", type="filepath")
             
             with gr.Row():
                 lang_drop = gr.Dropdown(["German", "French", "Spanish", "Italian"], label="Target Language", value="German")
-                voice_drop = gr.Dropdown(list(VOICE_PAIRS.keys()), label="👥 Voice Team", value="Male (Standard)")
+                voice_drop = gr.Dropdown(list(VOICE_PAIRS.keys()), label="👥 Voice Team", value="Male (Friendly)")
             
             with gr.Row():
-                mood_drop = gr.Dropdown(list(MOOD_MAP.keys()), label="😊 Mood", value="Calm")
-                bgm_drop = gr.Dropdown(list(BGM_LINKS.keys()), label="🎵 Background Music", value="Relaxing (Piano)")
+                mood_drop = gr.Dropdown(list(MOOD_MAP.keys()), label="😊 Emotion", value="Happy")
+                bgm_drop = gr.Dropdown(list(BGM_LINKS.keys()), label="🎵 Music Vibe", value="Happy (Guitar)")
 
             btn = gr.Button("Generate Drill 🚀", variant="primary")
         
