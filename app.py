@@ -54,23 +54,24 @@ BGM_LINKS = {
 }
 
 # ==========================================
-# 😊 SETTINGS (STRICT SEPARATION)
+# 😊 SETTINGS (CLEANED)
 # ==========================================
 
-# 1. GUIDE SETTINGS (English)
-# High Stability (0.90) = Crisp, Clear, "Want to" (Not "Wantuhh")
+# 1. GUIDE (English)
+# Stability 0.90 ensures crisp "Want to" (No slurring)
 GUIDE_SETTINGS = {"stability": 0.90, "style": 0.0, "similarity": 0.8}
 
-# 2. EMOTION PRESETS (German/Target)
-# Low Stability (0.35 - 0.50) = Real Emotion, Breath, Cracks.
+# 2. TARGET (German/French etc.)
+# We removed the ".." prefix so no "Uhh".
+# Stability 0.50 is the safe zone: High enough to avoid "Uhh", Low enough for Emotion.
 EMOTION_PRESETS = {
     "Calm":          {"stability": 0.50, "style": 0.40}, 
-    "Friendly":      {"stability": 0.45, "style": 0.55},
-    "Happy":         {"stability": 0.40, "style": 0.65}, # High emotion
-    "Curious":       {"stability": 0.45, "style": 0.45},
-    "Encouraging":   {"stability": 0.45, "style": 0.45},
-    "Understanding": {"stability": 0.55, "style": 0.30},
-    "Professional":  {"stability": 0.70, "style": 0.20} 
+    "Friendly":      {"stability": 0.50, "style": 0.55},
+    "Happy":         {"stability": 0.45, "style": 0.65}, 
+    "Curious":       {"stability": 0.45, "style": 0.50},
+    "Encouraging":   {"stability": 0.45, "style": 0.50},
+    "Understanding": {"stability": 0.55, "style": 0.35},
+    "Professional":  {"stability": 0.75, "style": 0.20} 
 }
 
 MOOD_POOLS = {
@@ -89,11 +90,12 @@ except Exception as e:
     print(f"Startup Error: {e}")
 
 # ==========================================
-# 🧠 THE BRAIN
+# 🧠 THE BRAIN (SAFEGUARDS INCLUDED)
 # ==========================================
 def smart_segment_sentence(english, target, target_lang_name):
     if not english or not target: return []
     
+    # 1. GPT Segmentation
     prompt = f"""
     I have a sentence in English: "{english}" 
     and its translation in {target_lang_name}: "{target}".
@@ -116,13 +118,23 @@ def smart_segment_sentence(english, target, target_lang_name):
             response_format={"type": "json_object"}
         )
         data = json.loads(response.choices[0].message.content)
-        return data.get('pairs', [])
+        segments = data.get('pairs', [])
+        
+        # 2. MALE VOICE FIX (The Safeguard)
+        # If GPT lazily returns English in the 'tg' field, we catch it.
+        for item in segments:
+            if item['tg'].lower().strip() == item['en'].lower().strip():
+                # GPT failed. Force the original German target.
+                return [{"en": english, "tg": target}]
+                
+        return segments
+
     except Exception as e:
         print(f"GPT Error: {e}")
         return [{"en": english, "tg": target}]
 
 # ==========================================
-# 🎙️ AUDIO GENERATOR (FIXED)
+# 🎙️ AUDIO GENERATOR (CLEAN - NO FILLERS)
 # ==========================================
 def generate_audio_segment(text, voice_id, emotion_name="Calm", is_guide=False):
     if not text or len(text.strip()) == 0:
@@ -130,29 +142,24 @@ def generate_audio_segment(text, voice_id, emotion_name="Calm", is_guide=False):
 
     # 1. APPLY SETTINGS
     if is_guide:
-        # English Guide: HIGH stability (Clean)
+        # Guide: High Stability (Clean English)
         s_val = GUIDE_SETTINGS["stability"]
         st_val = GUIDE_SETTINGS["style"]
         sim_val = GUIDE_SETTINGS["similarity"]
-        # No text modification for English
-        final_text = text
     else:
-        # German Target: LOW stability (Emotional)
+        # Target: Balanced Emotion
         settings = EMOTION_PRESETS.get(emotion_name, EMOTION_PRESETS["Calm"])
         s_val = settings["stability"]
         st_val = settings["style"]
         sim_val = 0.75
-        
-        # --- FIX FOR "AYE" vs "ICH" ---
-        # We prepend a pause "..." or ".." to the text.
-        # This prevents the "Cold Start" bug where the AI guesses English for the first syllable.
-        final_text = f".. {text}"
 
     try:
         # 2. GENERATE
+        # model="eleven_multilingual_v2" is critical. 
+        # It natively understands "Ich" is German. No hacks needed.
         audio_gen = client_el.text_to_speech.convert(
             voice_id=voice_id,
-            text=final_text,
+            text=text, # CLEAN TEXT (No ".." prefix)
             model_id="eleven_multilingual_v2", 
             voice_settings=VoiceSettings(
                 stability=s_val, 
@@ -245,6 +252,7 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
 
     for english_sent, target_sent in sentences:
         
+        # Pass target_lang_name to Segmentation to fix Male English Bug
         segments = smart_segment_sentence(english_sent, target_sent, target_lang_name)
         
         for item in segments:
@@ -252,10 +260,10 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
             tg_text = item.get('tg', '')
             if not en_text or not tg_text: continue
 
-            # A. GUIDE (English) - High Stability
+            # A. GUIDE (English)
             en_audio = generate_audio_segment(en_text, source_voice_id, is_guide=True)
             
-            # B. TARGET (German) - Low Stability (Emotional)
+            # B. TARGET (German)
             emo_1 = random.choice(available_emotions)
             tg_audio_1 = generate_audio_segment(tg_text, target_voice_id, emotion_name=emo_1)
             
@@ -273,6 +281,9 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
 
             final_audio += b1 + pause_micro + b2 + pause_micro + b3
             final_audio += pause_long
+            
+            # YIELD for Stop Button
+            yield final_audio
 
     if bgm_type != "None":
         final_audio = add_background_music(final_audio, bgm_type)
@@ -301,11 +312,23 @@ with gr.Blocks(title="SonoLingo Final", theme=theme) as app:
                 mood_drop = gr.Dropdown(list(MOOD_POOLS.keys()), label="😊 Vibe", value="Mixed / Natural")
                 bgm_drop = gr.Dropdown(list(BGM_LINKS.keys()), label="🎵 Background Music", value="Relaxing (Piano)")
 
-            btn = gr.Button("Generate Drill 🚀", variant="primary")
+            with gr.Row():
+                # Start Button
+                start_btn = gr.Button("Generate Drill 🚀", variant="primary")
+                # Stop Button
+                stop_btn = gr.Button("⛔ Stop Generation", variant="stop")
         
         with gr.Column():
             out = gr.Audio(label="Download Result", type="filepath")
             
-    btn.click(create_sonolingo_drill, inputs=[file_input, lang_drop, voice_drop, mood_drop, bgm_drop, password_input], outputs=out)
+    # EVENT LOGIC
+    generate_event = start_btn.click(
+        create_sonolingo_drill, 
+        inputs=[file_input, lang_drop, voice_drop, mood_drop, bgm_drop, password_input], 
+        outputs=out
+    )
+    
+    # STOP LOGIC
+    stop_btn.click(fn=None, inputs=None, outputs=None, cancels=[generate_event])
 
 app.launch()
