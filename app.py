@@ -17,17 +17,16 @@ ELEVENLABS_KEY = os.getenv("ELEVEN_KEY")
 OPENAI_KEY = os.getenv("OPENAI_KEY")
 
 # ==========================================
-# 🎭 VOICE TEAMS (Simplified Keys for Reliability)
+# 🎭 VOICE TEAMS (Same-Gender Pairs)
 # ==========================================
-# We use simple keys to ensure the Dropdown connects perfectly.
-
+# Keys match the Dropdown options EXACTLY.
 VOICE_PAIRS = {
     "Female": { 
         "source": "21m00Tcm4TlvDq8ikWAM",  # Rachel (Clear Guide)
         "target": "EXAVITQu4vr4xnSDxMaL"   # Sarah (Soft Professional)
     },
     "Male": { 
-        "source": "TxGEqnHWrfWFTfGW9XjX",  # Josh (Deep Velvet)
+        "source": "TxGEqnHWrfWFTfGW9XjX",  # Josh (Deep Guide)
         "target": "nPczCjz8PgMEmE1xrlxC"   # Brian (Smooth Narrator)
     },
     "Child": { 
@@ -56,22 +55,23 @@ BGM_LINKS = {
 }
 
 # ==========================================
-# 😊 SETTINGS (Speed Adjusted to 0.80)
+# 😊 SETTINGS (NO SPEED HACKS)
 # ==========================================
-# Speed 0.75 was too slow, 0.80 is the +5% sweet spot.
+# We rely purely on Stability to keep it calm.
+# NO manual speed changes to prevent "Stretching/Slurring".
 
 EMOTION_PRESETS = {
-    "Calm":          {"stability": 0.90, "style": 0.05, "speed": 0.80}, 
-    "Friendly":      {"stability": 0.75, "style": 0.25, "speed": 0.80},
-    "Happy":         {"stability": 0.65, "style": 0.40, "speed": 0.80},
-    "Curious":       {"stability": 0.70, "style": 0.35, "speed": 0.80},
-    "Encouraging":   {"stability": 0.70, "style": 0.30, "speed": 0.80},
-    "Understanding": {"stability": 0.85, "style": 0.15, "speed": 0.80},
-    "Professional":  {"stability": 0.95, "style": 0.00, "speed": 0.80} 
+    "Calm":          {"stability": 0.90, "style": 0.00}, # Maximum Stability (Siri-like)
+    "Friendly":      {"stability": 0.75, "style": 0.20},
+    "Happy":         {"stability": 0.65, "style": 0.40},
+    "Curious":       {"stability": 0.70, "style": 0.35},
+    "Encouraging":   {"stability": 0.70, "style": 0.30},
+    "Understanding": {"stability": 0.85, "style": 0.15},
+    "Professional":  {"stability": 0.95, "style": 0.00} 
 }
 
 # Guide is always ultra-stable
-GUIDE_SETTINGS = {"stability": 0.95, "style": 0.0, "speed": 0.80}
+GUIDE_SETTINGS = {"stability": 0.95, "style": 0.0}
 
 MOOD_POOLS = {
     "Calm / Relaxed": ["Calm", "Professional", "Understanding", "Friendly"],
@@ -121,7 +121,7 @@ def smart_segment_sentence(english, target, target_lang_name):
         return [{"en": english, "tg": target}]
 
 # ==========================================
-# 🎙️ AUDIO GENERATOR
+# 🎙️ AUDIO GENERATOR (PURE)
 # ==========================================
 def generate_audio_segment(text, voice_id, emotion_name="Calm", is_guide=False):
     if not text or len(text.strip()) == 0:
@@ -134,7 +134,7 @@ def generate_audio_segment(text, voice_id, emotion_name="Calm", is_guide=False):
         settings = EMOTION_PRESETS.get(emotion_name, EMOTION_PRESETS["Calm"])
 
     try:
-        # 2. Generate
+        # 2. Generate (No Speed Hacks)
         audio_gen = client_el.text_to_speech.convert(
             voice_id=voice_id,
             text=text,
@@ -149,12 +149,8 @@ def generate_audio_segment(text, voice_id, emotion_name="Calm", is_guide=False):
         audio_data = io.BytesIO(b"".join(audio_gen))
         seg = AudioSegment.from_file(audio_data, format="mp3")
         
-        # 3. Apply Speed
-        target_speed = settings.get("speed", 0.80)
-        if target_speed != 1.0:
-            new_rate = int(seg.frame_rate * target_speed)
-            seg = seg._spawn(seg.raw_data, overrides={'frame_rate': new_rate})
-            seg = seg.set_frame_rate(44100)
+        # We REMOVED the "speed" code here. This stops the distortion.
+        # We rely on high stability to keep the pace slow and steady naturally.
 
         return seg
 
@@ -221,9 +217,17 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
         except Exception as e:
             raise gr.Error(f"Error reading Text file: {e}")
 
-    # 2. Config (Robust Lookup)
-    # Default to 'Female' if something goes wrong, but keys should match now.
-    pair = VOICE_PAIRS.get(voice_pair_name, VOICE_PAIRS["Female"])
+    # 2. Config (SAFE LOOKUP)
+    # We strip whitespace just in case the dropdown passes "Female " instead of "Female"
+    clean_voice_name = str(voice_pair_name).strip()
+    
+    if clean_voice_name in VOICE_PAIRS:
+        pair = VOICE_PAIRS[clean_voice_name]
+    else:
+        # Fallback only if the specific key is missing, but log it
+        print(f"DEBUG: Could not find '{clean_voice_name}' in keys. Using Female default.")
+        pair = VOICE_PAIRS["Female"]
+        
     source_voice_id = pair["source"]
     target_voice_id = pair["target"]
     
@@ -292,7 +296,8 @@ with gr.Blocks(title="SonoLingo Final", theme=theme) as app:
             
             with gr.Row():
                 lang_drop = gr.Dropdown(["German", "French", "Spanish", "Italian"], label="Target Language", value="German")
-                voice_drop = gr.Dropdown(list(VOICE_PAIRS.keys()), label="👥 Voice Team", value="Female")
+                # ENSURE THESE VALUES MATCH DICTIONARY KEYS EXACTLY
+                voice_drop = gr.Dropdown(["Female", "Male", "Child", "Teacher", "Professional"], label="👥 Voice Team", value="Female")
             
             with gr.Row():
                 mood_drop = gr.Dropdown(list(MOOD_POOLS.keys()), label="😊 Vibe", value="Mixed / Natural")
