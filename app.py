@@ -8,6 +8,7 @@ import io
 import os
 import uuid
 import requests
+import random # Needed for random emotions
 
 # ==========================================
 # 🔐 SECURE KEY LOADING
@@ -16,19 +17,16 @@ ELEVENLABS_KEY = os.getenv("ELEVEN_KEY")
 OPENAI_KEY = os.getenv("OPENAI_KEY")
 
 # ==========================================
-# 🎭 VOICE TEAMS (The "Warm & Friendly" Cast)
+# 🎭 VOICE TEAMS (The Cast)
 # ==========================================
-# Swapped "Standard" voices for "Conversational" voices (Charlie/Mimi)
-# These voices naturally have more pitch modulation.
-
 VOICE_PAIRS = {
     "Male (Friendly)": {
-        "source": "IKne3meq5aSn9XLyUdCD",  # Charlie (Warm/Conversational Male)
-        "target": "N2lVS1w4Ejp13jTc3m5t"   # Callum (Friendly/Roleplay Male)
+        "source": "IKne3meq5aSn9XLyUdCD",  # Charlie (Warm/Conversational)
+        "target": "N2lVS1w4Ejp13jTc3m5t"   # Callum (Friendly Roleplay)
     },
     "Female (Happy)": {
         "source": "21m00Tcm4TlvDq8ikWAM",  # Rachel (Clear Guide)
-        "target": "zrHiDhphv9ZnVXBqCLjf"   # Mimi (Very bright/happy/childlike)
+        "target": "zrHiDhphv9ZnVXBqCLjf"   # Mimi (Bright/Happy)
     },
     "Mixed Pair (Dynamic)": {
         "source": "21m00Tcm4TlvDq8ikWAM",  # Rachel (Female Guide)
@@ -41,7 +39,7 @@ VOICE_PAIRS = {
 }
 
 # ==========================================
-# 🎵 BGM LIBRARY (Background Vibe)
+# 🎵 BACKGROUND MUSIC
 # ==========================================
 BGM_LINKS = {
     "None": None,
@@ -52,22 +50,25 @@ BGM_LINKS = {
 }
 
 # ==========================================
-# 😊 HYPER-EXPRESSIVE MOOD SETTINGS
+# 😊 THE "RANDOM EMOTION" LIBRARY
 # ==========================================
-# KEY CHANGE: High 'style' + Low 'stability' = Human Emotion
-# Stability: Lower (0.3) allows more random pitch changes (modulation).
-# Style: Higher (0.8) forces the AI to "act" more rather than read.
+# Instead of speeding up, we select one of these 'Vibes' randomly for each repetition.
+# High Style = More "Acting". Low Stability = More "Natural Errors/Inflection".
 
-MOOD_MAP = {
-    "Friendly":  {"stability": 0.40, "style": 0.65, "speed": 1.00}, 
-    "Happy":     {"stability": 0.30, "style": 0.80, "speed": 1.05}, # Very expressive
-    "Excited":   {"stability": 0.30, "style": 0.90, "speed": 1.10}, # High modulation
-    "Calm":      {"stability": 0.85, "style": 0.30, "speed": 0.90}, 
-    "Relaxed":   {"stability": 0.90, "style": 0.20, "speed": 0.85}
+EMOTION_PRESETS = {
+    "Neutral":     {"stability": 0.75, "style": 0.0,  "text_prefix": ""},
+    "Happy":       {"stability": 0.40, "style": 0.70, "text_prefix": ""},
+    "Curious":     {"stability": 0.35, "style": 0.80, "text_prefix": ""}, 
+    "Excited":     {"stability": 0.30, "style": 0.90, "text_prefix": ""},
+    "Calm":        {"stability": 0.90, "style": 0.0,  "text_prefix": ""},
+    "Friendly":    {"stability": 0.50, "style": 0.50, "text_prefix": ""},
+    "Surprised":   {"stability": 0.30, "style": 0.85, "text_prefix": "Oh! "}, # Text trick to force tone
+    "Doubtful":    {"stability": 0.40, "style": 0.60, "text_prefix": "Hmm, "},
+    "Understanding": {"stability": 0.60, "style": 0.40, "text_prefix": "Ah, "}
 }
 
-# The Guide (English) is always warm but clear
-GUIDE_SETTINGS = {"stability": 0.60, "style": 0.50, "speed": 0.95}
+# The English Guide is always clear and slow (High Stability)
+GUIDE_SETTINGS = {"stability": 0.85, "style": 0.0} 
 
 # ==========================================
 # ⚙️ CLIENT SETUP
@@ -83,7 +84,6 @@ except Exception as e:
 # ==========================================
 def smart_segment_sentence(english, target, target_lang_name):
     if not english or not target: return []
-
     prompt = f"""
     Act as a linguistic drill instructor. I have a sentence in English: "{english}" 
     and its translation in {target_lang_name}: "{target}".
@@ -109,34 +109,36 @@ def smart_segment_sentence(english, target, target_lang_name):
         data = json.loads(response.choices[0].message.content)
         return data.get('pairs', [])
     except Exception as e:
-        # Fallback
         return [{"en": english, "tg": target}]
 
 # ==========================================
-# 🎙️ AUDIO GENERATOR (Hyper-Expressive)
+# 🎙️ AUDIO GENERATOR (No Speed Hacks)
 # ==========================================
-def generate_audio_segment(text, voice_id, mood_settings, is_burst=False):
+def generate_audio_segment(text, voice_id, emotion_name="Neutral"):
     if not text or len(text.strip()) == 0:
         return AudioSegment.silent(duration=100)
 
     try:
-        stability = mood_settings["stability"]
-        style = mood_settings["style"]
-        speed = mood_settings["speed"]
+        # 1. Get Settings from the Emotion Library
+        settings = EMOTION_PRESETS.get(emotion_name, EMOTION_PRESETS["Neutral"])
+        stability = settings["stability"]
+        style = settings["style"]
+        prefix = settings.get("text_prefix", "")
 
-        # BURST MODE: We force extreme modulation here
-        if is_burst:
-            speed = max(speed, 1.10) 
-            stability = 0.30 # Force low stability for pitch variation
-            style = 0.85     # Force high acting style
-
+        # 2. Add prefix if needed (tricks the AI into an emotion) but don't say it if possible
+        # Actually, for language learning, we just want the tone. 
+        # We will use the raw text but apply the 'style' settings.
+        
+        final_text = text
+        
+        # 3. Generate NATURAL Audio (No Speed/Frequency Distortion)
         audio_gen = client_el.text_to_speech.convert(
             voice_id=voice_id,
-            text=text,
+            text=final_text,
             model_id="eleven_multilingual_v2",
             voice_settings=VoiceSettings(
                 stability=stability, 
-                similarity_boost=0.5, # Lowering this helps emotion shine through
+                similarity_boost=0.5, 
                 style=style,
                 use_speaker_boost=True
             )
@@ -144,11 +146,6 @@ def generate_audio_segment(text, voice_id, mood_settings, is_burst=False):
         audio_data = io.BytesIO(b"".join(audio_gen))
         seg = AudioSegment.from_file(audio_data, format="mp3")
         
-        if speed != 1.0:
-            new_rate = int(seg.frame_rate * speed)
-            seg = seg._spawn(seg.raw_data, overrides={'frame_rate': new_rate})
-            seg = seg.set_frame_rate(44100) 
-            
         return seg
     except Exception as e:
         print(f"Gen Error: {e}")
@@ -165,15 +162,12 @@ def add_background_music(voice_audio, bgm_name):
         response = requests.get(url)
         bgm_data = io.BytesIO(response.content)
         bgm_seg = AudioSegment.from_file(bgm_data, format="mp3")
-        
-        # Volume Check: Background must be subtle
-        bgm_seg = bgm_seg - 19 
+        bgm_seg = bgm_seg - 20 # Very quiet background
         
         voice_len = len(voice_audio)
         bgm_len = len(bgm_seg)
         loops = (voice_len // bgm_len) + 2
         bgm_looped = bgm_seg * loops
-        
         bgm_final = bgm_looped[:voice_len + 1500] 
         bgm_final = bgm_final.fade_out(2500)
         
@@ -183,9 +177,9 @@ def add_background_music(voice_audio, bgm_name):
         return voice_audio
 
 # ==========================================
-# 🏗️ BUILDER
+# 🏗️ DRILL BUILDER (The "Human" Loop)
 # ==========================================
-def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_type, bgm_type, access_password):
+def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, bgm_type, access_password):
     
     if access_password != "lingo2025":
         raise gr.Error("⛔ WRONG PASSWORD.")
@@ -221,14 +215,16 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
     source_voice_id = pair["source"]
     target_voice_id = pair["target"]
     
-    selected_mood = MOOD_MAP.get(mood_type, MOOD_MAP["Friendly"])
+    # Available Emotions to pick from randomly
+    positive_emotions = ["Happy", "Friendly", "Excited", "Curious", "Surprised", "Understanding"]
+    calm_emotions = ["Calm", "Neutral", "Friendly", "Understanding"]
     
     # Generate
     final_audio = AudioSegment.empty()
     
     pause_long = AudioSegment.silent(duration=1500) 
     pause_short = AudioSegment.silent(duration=800)
-    pause_micro = AudioSegment.silent(duration=200)
+    pause_micro = AudioSegment.silent(duration=300) # Slightly wider gap for clarity
 
     for english_sent, target_sent in sentences:
         
@@ -238,24 +234,39 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
             en_text = item.get('en', '')
             tg_text = item.get('tg', '')
             
-            # 1. Source (English Guide)
-            en_audio = generate_audio_segment(en_text, source_voice_id, GUIDE_SETTINGS)
+            # --- 1. ENGLISH GUIDE (Clear & Consistent) ---
+            # We explicitly use "Neutral" settings which are high stability (clear/slow)
+            en_audio = generate_audio_segment(en_text, source_voice_id, emotion_name="Neutral")
             
-            # 2. Target (Foreign Speaker - EXPRESSIVE)
-            tg_audio = generate_audio_segment(tg_text, target_voice_id, selected_mood)
+            # --- 2. TARGET (Random Human Variation) ---
+            # We pick a random emotion for the first rep
+            emotion_1 = random.choice(calm_emotions)
+            tg_audio_1 = generate_audio_segment(tg_text, target_voice_id, emotion_name=emotion_1)
             
-            # Rep 1
-            final_audio += en_audio + pause_short + tg_audio + pause_long
+            # --- PATTERN ---
             
-            # Rep 2
-            final_audio += en_audio + pause_short + tg_audio + pause_long
+            # Rep 1: English + Target (Calm/Friendly)
+            final_audio += en_audio + pause_short + tg_audio_1 + pause_long
             
-            # Burst (Highly Modulated)
-            burst_1 = generate_audio_segment(tg_text, target_voice_id, selected_mood, is_burst=True)
-            burst_2 = generate_audio_segment(f"{tg_text}?", target_voice_id, selected_mood, is_burst=True)
-            burst_3 = generate_audio_segment(f"{tg_text}!", target_voice_id, selected_mood, is_burst=True)
+            # Rep 2: English + Target (Different Emotion!)
+            # Pick a DIFFERENT random emotion
+            emotion_2 = random.choice(positive_emotions)
+            tg_audio_2 = generate_audio_segment(tg_text, target_voice_id, emotion_name=emotion_2)
+            
+            final_audio += en_audio + pause_short + tg_audio_2 + pause_long
+            
+            # --- THE BURST (3x Target, 3 Distinct Emotions) ---
+            # Instead of speeding up (which ruins pitch), we do 3 variations
+            burst_emo_1 = "Neutral"   # Clear
+            burst_emo_2 = "Curious"   # Rising intonation naturally
+            burst_emo_3 = "Happy"     # Happy intonation
+            
+            # We add punctuation to help the AI enact these emotions naturally
+            b1 = generate_audio_segment(tg_text, target_voice_id, burst_emo_1)
+            b2 = generate_audio_segment(f"{tg_text}?", target_voice_id, burst_emo_2)
+            b3 = generate_audio_segment(f"{tg_text}!", target_voice_id, burst_emo_3)
 
-            final_audio += burst_1 + pause_micro + burst_2 + pause_micro + burst_3
+            final_audio += b1 + pause_micro + b2 + pause_micro + b3
             
             final_audio += pause_long
 
@@ -263,7 +274,7 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
     if bgm_type != "None":
         final_audio = add_background_music(final_audio, bgm_type)
 
-    out_name = f"SonoLingo_Expressive_{uuid.uuid4().hex[:6]}.mp3"
+    out_name = f"SonoLingo_Human_{uuid.uuid4().hex[:6]}.mp3"
     final_audio.export(out_name, format="mp3")
     return out_name
 
@@ -271,8 +282,8 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
 # 🎨 UI
 # ==========================================
 theme = gr.themes.Soft(primary_hue="blue", secondary_hue="slate")
-with gr.Blocks(title="SonoLingo Expressive", theme=theme) as app:
-    gr.Markdown("# 🎧 SonoLingo Expressive")
+with gr.Blocks(title="SonoLingo Human", theme=theme) as app:
+    gr.Markdown("# 🎧 SonoLingo Human Edition")
     
     with gr.Row():
         with gr.Column():
@@ -283,15 +294,13 @@ with gr.Blocks(title="SonoLingo Expressive", theme=theme) as app:
                 lang_drop = gr.Dropdown(["German", "French", "Spanish", "Italian"], label="Target Language", value="German")
                 voice_drop = gr.Dropdown(list(VOICE_PAIRS.keys()), label="👥 Voice Team", value="Male (Friendly)")
             
-            with gr.Row():
-                mood_drop = gr.Dropdown(list(MOOD_MAP.keys()), label="😊 Emotion", value="Happy")
-                bgm_drop = gr.Dropdown(list(BGM_LINKS.keys()), label="🎵 Music Vibe", value="Happy (Guitar)")
+            bgm_drop = gr.Dropdown(list(BGM_LINKS.keys()), label="🎵 Background Music", value="Relaxing (Piano)")
 
             btn = gr.Button("Generate Drill 🚀", variant="primary")
         
         with gr.Column():
             out = gr.Audio(label="Download Result", type="filepath")
             
-    btn.click(create_sonolingo_drill, inputs=[file_input, lang_drop, voice_drop, mood_drop, bgm_drop, password_input], outputs=out)
+    btn.click(create_sonolingo_drill, inputs=[file_input, lang_drop, voice_drop, bgm_drop, password_input], outputs=out)
 
 app.launch()
