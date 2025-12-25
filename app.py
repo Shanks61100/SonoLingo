@@ -9,7 +9,7 @@ import os
 import uuid
 import requests
 import random
-import difflib  # <--- NEW: Mathematical text comparison
+import difflib
 
 # ==========================================
 # 🔐 SECURE KEY LOADING
@@ -18,16 +18,16 @@ ELEVENLABS_KEY = os.getenv("ELEVEN_KEY")
 OPENAI_KEY = os.getenv("OPENAI_KEY")
 
 # ==========================================
-# 🎭 VOICE TEAMS
+# 🎭 VOICE TEAMS (UPDATED)
 # ==========================================
 VOICE_PAIRS = {
     "Female": { 
-        "source": "21m00Tcm4TlvDq8ikWAM",  # Rachel
-        "target": "EXAVITQu4vr4xnSDxMaL"   # Sarah
+        "source": "21m00Tcm4TlvDq8ikWAM",  # Rachel (English Guide)
+        "target": "EXAVITQu4vr4xnSDxMaL"   # Sarah (German Target)
     },
     "Male": { 
-        "source": "TxGEqnHWrfWFTfGW9XjX",  # Josh
-        "target": "nPczCjz8PgMEmE1xrlxC"   # Brian
+        "source": "TxGEqnHWrfWFTfGW9XjX",  # Josh (English Guide)
+        "target": "ErXwobaYiN019PkySvjV"   # <--- SWAPPED TO ANTONI (Best Multilingual)
     },
     "Child": { 
         "source": "21m00Tcm4TlvDq8ikWAM", 
@@ -57,10 +57,8 @@ BGM_LINKS = {
 # ==========================================
 # 😊 SETTINGS
 # ==========================================
-# GUIDE: Stability 0.90 = Crisp English
 GUIDE_SETTINGS = {"stability": 0.90, "style": 0.0, "similarity": 0.8}
 
-# TARGET: Stability 0.60 = Safe Zone. Style 0.0 = No "Uhh/Umm".
 EMOTION_PRESETS = {
     "Calm":          {"stability": 0.60, "style": 0.0}, 
     "Friendly":      {"stability": 0.60, "style": 0.0},
@@ -87,7 +85,7 @@ except Exception as e:
     print(f"Startup Error: {e}")
 
 # ==========================================
-# 🧠 THE BRAIN (SIMILARITY GUARD)
+# 🧠 THE BRAIN (STRICTER GUARD)
 # ==========================================
 def smart_segment_sentence(english, target, target_lang_name):
     if not english or not target: return []
@@ -116,18 +114,16 @@ def smart_segment_sentence(english, target, target_lang_name):
         data = json.loads(response.choices[0].message.content)
         segments = data.get('pairs', [])
         
-        # --- THE FIX: SIMILARITY CHECK ---
-        # If the 'German' text looks too much like the 'English' text, reject it.
-        # This catches "I eat" vs "I eat." which strict equality missed.
+        # --- STRICT SIMILARITY GUARD ---
         for item in segments:
             en_txt = item['en'].lower().strip()
             tg_txt = item['tg'].lower().strip()
             
-            # Calculate similarity (0.0 to 1.0)
+            # If text is basically identical (>50% match), reject it.
+            # This catches "I eat" (en) vs "I eat" (tg-error)
             similarity = difflib.SequenceMatcher(None, en_txt, tg_txt).ratio()
             
-            # If > 60% similar, assume it's English and fail.
-            if similarity > 0.6:
+            if similarity > 0.50:
                 # Fallback to the original file translation
                 return [{"en": english, "tg": target}]
                 
