@@ -4,3 +4,4 @@ pydub
 gradio
 pandas
 openpyxl
+requests
