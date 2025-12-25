@@ -9,6 +9,7 @@ import os
 import uuid
 import requests
 import random
+import difflib  # <--- NEW: Mathematical text comparison
 
 # ==========================================
 # 🔐 SECURE KEY LOADING
@@ -54,15 +55,12 @@ BGM_LINKS = {
 }
 
 # ==========================================
-# 😊 SETTINGS (CLEAN & STABLE)
+# 😊 SETTINGS
 # ==========================================
-# 1. GUIDE (English)
-# High Stability = Crisp, clear instructions.
+# GUIDE: Stability 0.90 = Crisp English
 GUIDE_SETTINGS = {"stability": 0.90, "style": 0.0, "similarity": 0.8}
 
-# 2. TARGET (German/French)
-# Stability 0.60 = Safe zone (No hallucinations).
-# Style 0.0 = NO Acting/Breathiness (Fixes "Uhh/Ichuhh").
+# TARGET: Stability 0.60 = Safe Zone. Style 0.0 = No "Uhh/Umm".
 EMOTION_PRESETS = {
     "Calm":          {"stability": 0.60, "style": 0.0}, 
     "Friendly":      {"stability": 0.60, "style": 0.0},
@@ -89,12 +87,11 @@ except Exception as e:
     print(f"Startup Error: {e}")
 
 # ==========================================
-# 🧠 THE BRAIN (STRICT MALE VOICE FIX)
+# 🧠 THE BRAIN (SIMILARITY GUARD)
 # ==========================================
 def smart_segment_sentence(english, target, target_lang_name):
     if not english or not target: return []
     
-    # 1. GPT Segmentation
     prompt = f"""
     I have a sentence in English: "{english}" 
     and its translation in {target_lang_name}: "{target}".
@@ -119,17 +116,24 @@ def smart_segment_sentence(english, target, target_lang_name):
         data = json.loads(response.choices[0].message.content)
         segments = data.get('pairs', [])
         
-        # 2. BRUTE FORCE CHECK (Fixes Male Voice speaking English)
+        # --- THE FIX: SIMILARITY CHECK ---
+        # If the 'German' text looks too much like the 'English' text, reject it.
+        # This catches "I eat" vs "I eat." which strict equality missed.
         for item in segments:
-            # If the target text is identical to the English text, GPT failed.
-            if item['tg'].strip().lower() == item['en'].strip().lower():
-                # Force fallback to the original correct German file input
+            en_txt = item['en'].lower().strip()
+            tg_txt = item['tg'].lower().strip()
+            
+            # Calculate similarity (0.0 to 1.0)
+            similarity = difflib.SequenceMatcher(None, en_txt, tg_txt).ratio()
+            
+            # If > 60% similar, assume it's English and fail.
+            if similarity > 0.6:
+                # Fallback to the original file translation
                 return [{"en": english, "tg": target}]
                 
         return segments
 
     except Exception as e:
-        # Fallback to the full correct sentence from the file
         return [{"en": english, "tg": target}]
 
 # ==========================================
@@ -139,24 +143,21 @@ def generate_audio_segment(text, voice_id, emotion_name="Calm", is_guide=False):
     if not text or len(text.strip()) == 0:
         return AudioSegment.silent(duration=100)
 
-    # 1. APPLY SETTINGS
     if is_guide:
         s_val = GUIDE_SETTINGS["stability"]
         st_val = GUIDE_SETTINGS["style"]
         sim_val = GUIDE_SETTINGS["similarity"]
     else:
-        # Target Settings
         settings = EMOTION_PRESETS.get(emotion_name, EMOTION_PRESETS["Calm"])
         s_val = settings["stability"]
         st_val = settings["style"]
         sim_val = 0.75
 
     try:
-        # 2. GENERATE
         audio_gen = client_el.text_to_speech.convert(
             voice_id=voice_id,
             text=text,
-            model_id="eleven_multilingual_v2", # Ensures accents are correct
+            model_id="eleven_multilingual_v2", 
             voice_settings=VoiceSettings(
                 stability=s_val, 
                 similarity_boost=sim_val, 
@@ -276,8 +277,6 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
 
             final_audio += b1 + pause_micro + b2 + pause_micro + b3
             final_audio += pause_long
-            
-            # No yield here to prevent errors. We wait for completion.
 
     if bgm_type != "None":
         final_audio = add_background_music(final_audio, bgm_type)
@@ -313,14 +312,14 @@ with gr.Blocks(title="SonoLingo Final", theme=theme) as app:
         with gr.Column():
             out = gr.Audio(label="Download Result", type="filepath")
             
-    # GENERATE EVENT
+    # START
     start_btn.click(
         create_sonolingo_drill, 
         inputs=[file_input, lang_drop, voice_drop, mood_drop, bgm_drop, password_input], 
         outputs=out
     )
     
-    # CLEAR BUTTON (Stops the player by removing the file)
+    # CLEAR
     clear_btn.click(lambda: None, None, out)
 
 app.launch()
