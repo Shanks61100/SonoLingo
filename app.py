@@ -17,31 +17,30 @@ ELEVENLABS_KEY = os.getenv("ELEVEN_KEY")
 OPENAI_KEY = os.getenv("OPENAI_KEY")
 
 # ==========================================
-# 🎭 VOICE TEAMS (Same-Gender & High Fidelity)
+# 🎭 VOICE TEAMS (Simplified Keys for Reliability)
 # ==========================================
-# All pairs are matched to sound like a cohesive conversation between similar people.
-# We use the "Pro" voices (Josh, Sarah, Antoni) for that "Siri" quality.
+# We use simple keys to ensure the Dropdown connects perfectly.
 
 VOICE_PAIRS = {
-    "Female (Siri Style)": {
+    "Female": { 
         "source": "21m00Tcm4TlvDq8ikWAM",  # Rachel (Clear Guide)
-        "target": "EXAVITQu4vr4xnSDxMaL"   # Sarah (Soft Professional - Very soothing)
+        "target": "EXAVITQu4vr4xnSDxMaL"   # Sarah (Soft Professional)
     },
-    "Male (Deep & Calm)": {
-        "source": "TxGEqnHWrfWFTfGW9XjX",  # Josh (Deep Velvet Voice)
+    "Male": { 
+        "source": "TxGEqnHWrfWFTfGW9XjX",  # Josh (Deep Velvet)
         "target": "nPczCjz8PgMEmE1xrlxC"   # Brian (Smooth Narrator)
     },
-    "Child (Playful)": {
+    "Child": { 
         "source": "21m00Tcm4TlvDq8ikWAM",  # Rachel (Teacher)
-        "target": "SOYHLrjzK2X1ezoPC6cr"   # Harry (Soft-spoken Child)
+        "target": "SOYHLrjzK2X1ezoPC6cr"   # Harry (Child)
     },
-    "Teacher (Academic)": {
+    "Teacher": { 
         "source": "ErXwobaYiN019PkySvjV",  # Antoni (Student)
-        "target": "IKne3meq5aSn9XLyUdCD"   # Charlie (The Warm Professor)
+        "target": "IKne3meq5aSn9XLyUdCD"   # Charlie (Professor)
     },
-    "Professional (Business)": {
-        "source": "N2lVS1w4Ejp13jTc3m5t",  # Callum (Serious Narrator)
-        "target": "FGY2WhTYpPnrIDTdsKH5"   # Laura (Sharp Professional)
+    "Professional": { 
+        "source": "N2lVS1w4Ejp13jTc3m5t",  # Callum (Narrator)
+        "target": "FGY2WhTYpPnrIDTdsKH5"   # Laura (Sharp Pro)
     }
 }
 
@@ -57,26 +56,23 @@ BGM_LINKS = {
 }
 
 # ==========================================
-# 😊 HUMAN EMOTIONS (Siri Quality + 25% Slower)
+# 😊 SETTINGS (Speed Adjusted to 0.80)
 # ==========================================
-# SPEED: Locked to 0.75 for clarity.
-# STABILITY: Kept high (0.60 - 0.90) to ensure smooth, non-robotic output.
-# STYLE: Used subtly (0.10 - 0.40) to add human feeling without "over-acting".
+# Speed 0.75 was too slow, 0.80 is the +5% sweet spot.
 
 EMOTION_PRESETS = {
-    "Calm":          {"stability": 0.90, "style": 0.05, "speed": 0.75}, # Max Smoothness
-    "Friendly":      {"stability": 0.75, "style": 0.25, "speed": 0.75}, # Warmth
-    "Happy":         {"stability": 0.65, "style": 0.40, "speed": 0.75}, # Bright
-    "Curious":       {"stability": 0.70, "style": 0.35, "speed": 0.75}, # Inflection
-    "Encouraging":   {"stability": 0.70, "style": 0.30, "speed": 0.75}, # Soft push
-    "Understanding": {"stability": 0.85, "style": 0.15, "speed": 0.75}, # Nodding tone
-    "Professional":  {"stability": 0.95, "style": 0.00, "speed": 0.75}  # Newsreader
+    "Calm":          {"stability": 0.90, "style": 0.05, "speed": 0.80}, 
+    "Friendly":      {"stability": 0.75, "style": 0.25, "speed": 0.80},
+    "Happy":         {"stability": 0.65, "style": 0.40, "speed": 0.80},
+    "Curious":       {"stability": 0.70, "style": 0.35, "speed": 0.80},
+    "Encouraging":   {"stability": 0.70, "style": 0.30, "speed": 0.80},
+    "Understanding": {"stability": 0.85, "style": 0.15, "speed": 0.80},
+    "Professional":  {"stability": 0.95, "style": 0.00, "speed": 0.80} 
 }
 
-# Guide is always ultra-stable for clarity
-GUIDE_SETTINGS = {"stability": 0.95, "style": 0.0, "speed": 0.75}
+# Guide is always ultra-stable
+GUIDE_SETTINGS = {"stability": 0.95, "style": 0.0, "speed": 0.80}
 
-# Random pools based on Vibe selection
 MOOD_POOLS = {
     "Calm / Relaxed": ["Calm", "Professional", "Understanding", "Friendly"],
     "Happy / Warm":   ["Friendly", "Happy", "Encouraging", "Curious"],
@@ -125,7 +121,7 @@ def smart_segment_sentence(english, target, target_lang_name):
         return [{"en": english, "tg": target}]
 
 # ==========================================
-# 🎙️ AUDIO GENERATOR (Calm & Slow)
+# 🎙️ AUDIO GENERATOR
 # ==========================================
 def generate_audio_segment(text, voice_id, emotion_name="Calm", is_guide=False):
     if not text or len(text.strip()) == 0:
@@ -145,7 +141,7 @@ def generate_audio_segment(text, voice_id, emotion_name="Calm", is_guide=False):
             model_id="eleven_multilingual_v2",
             voice_settings=VoiceSettings(
                 stability=settings["stability"], 
-                similarity_boost=0.80, # Boost clarity
+                similarity_boost=0.80, 
                 style=settings["style"],
                 use_speaker_boost=True
             )
@@ -153,8 +149,8 @@ def generate_audio_segment(text, voice_id, emotion_name="Calm", is_guide=False):
         audio_data = io.BytesIO(b"".join(audio_gen))
         seg = AudioSegment.from_file(audio_data, format="mp3")
         
-        # 3. Apply Speed (0.75x) without Pitch Distortion
-        target_speed = settings.get("speed", 0.75)
+        # 3. Apply Speed
+        target_speed = settings.get("speed", 0.80)
         if target_speed != 1.0:
             new_rate = int(seg.frame_rate * target_speed)
             seg = seg._spawn(seg.raw_data, overrides={'frame_rate': new_rate})
@@ -195,7 +191,7 @@ def add_background_music(voice_audio, bgm_name):
 # ==========================================
 def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_type, bgm_type, access_password):
     
-    # 1. Security Check
+    # 1. Checks
     if not access_password:
         raise gr.Error("⚠️ Password missing! Please enter the Access Key.")
     if access_password != "lingo2025":
@@ -225,8 +221,9 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
         except Exception as e:
             raise gr.Error(f"Error reading Text file: {e}")
 
-    # 2. Config
-    pair = VOICE_PAIRS.get(voice_pair_name, VOICE_PAIRS["Female (Siri Style)"])
+    # 2. Config (Robust Lookup)
+    # Default to 'Female' if something goes wrong, but keys should match now.
+    pair = VOICE_PAIRS.get(voice_pair_name, VOICE_PAIRS["Female"])
     source_voice_id = pair["source"]
     target_voice_id = pair["target"]
     
@@ -235,7 +232,7 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
     # 3. Generate
     final_audio = AudioSegment.empty()
     
-    # Long Pauses for beginner clarity
+    # Timings
     pause_long = AudioSegment.silent(duration=1800) 
     pause_short = AudioSegment.silent(duration=1100)
     pause_micro = AudioSegment.silent(duration=600)
@@ -250,16 +247,13 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
             if not en_text or not tg_text: continue
 
             # --- A. GUIDE ---
-            # Always Calm/Clear
             en_audio = generate_audio_segment(en_text, source_voice_id, is_guide=True)
             
             # --- B. TARGET (Rep 1) ---
-            # Random Emotion from pool (e.g. Friendly)
             emo_1 = random.choice(available_emotions)
             tg_audio_1 = generate_audio_segment(tg_text, target_voice_id, emotion_name=emo_1)
             
             # --- C. TARGET (Rep 2) ---
-            # Different Random Emotion (e.g. Curious)
             emo_2 = random.choice(available_emotions)
             tg_audio_2 = generate_audio_segment(tg_text, target_voice_id, emotion_name=emo_2)
             
@@ -267,8 +261,7 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
             final_audio += en_audio + pause_short + tg_audio_1 + pause_long
             final_audio += en_audio + pause_short + tg_audio_2 + pause_long
             
-            # --- D. THE BURST (Human Intonation) ---
-            # Explicitly varied intonation (Statement -> Question -> Encouraging)
+            # --- D. THE BURST ---
             b1 = generate_audio_segment(tg_text, target_voice_id, "Calm") 
             b2 = generate_audio_segment(f"{tg_text}?", target_voice_id, "Curious") 
             b3 = generate_audio_segment(f"{tg_text}!", target_voice_id, "Encouraging") 
@@ -280,7 +273,7 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
     if bgm_type != "None":
         final_audio = add_background_music(final_audio, bgm_type)
 
-    out_name = f"SonoLingo_Ultimate_{uuid.uuid4().hex[:6]}.mp3"
+    out_name = f"SonoLingo_Final_{uuid.uuid4().hex[:6]}.mp3"
     final_audio.export(out_name, format="mp3")
     return out_name
 
@@ -288,19 +281,18 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
 # 🎨 UI
 # ==========================================
 theme = gr.themes.Soft(primary_hue="blue", secondary_hue="slate")
-with gr.Blocks(title="SonoLingo Ultimate", theme=theme) as app:
-    gr.Markdown("# 🎧 SonoLingo Ultimate")
+with gr.Blocks(title="SonoLingo Final", theme=theme) as app:
+    gr.Markdown("# 🎧 SonoLingo Final")
     
     with gr.Row():
         with gr.Column():
-            # Password Blank/Masked
             password_input = gr.Textbox(label="🔑 Access Key", type="password", placeholder="Enter Password...")
             
             file_input = gr.File(label="Upload File", type="filepath")
             
             with gr.Row():
                 lang_drop = gr.Dropdown(["German", "French", "Spanish", "Italian"], label="Target Language", value="German")
-                voice_drop = gr.Dropdown(list(VOICE_PAIRS.keys()), label="👥 Voice Team", value="Female (Siri Style)")
+                voice_drop = gr.Dropdown(list(VOICE_PAIRS.keys()), label="👥 Voice Team", value="Female")
             
             with gr.Row():
                 mood_drop = gr.Dropdown(list(MOOD_POOLS.keys()), label="😊 Vibe", value="Mixed / Natural")
