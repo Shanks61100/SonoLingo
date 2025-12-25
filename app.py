@@ -77,7 +77,7 @@ def generate_audio_segment(text, voice_id, stability):
 def create_sonolingo_drill(file_obj, target_lang_name, voice_id, access_password):
     
     # --- 🔒 PASSWORD CHECK ---
-    # Change "lingo2025" to whatever password you want the client to use
+    # Change "lingo2025" to whatever password you want
     if access_password != "lingo2025":
         raise gr.Error("⛔ WRONG PASSWORD. Please enter the correct Access Key.")
     # -------------------------
@@ -149,4 +149,6 @@ with gr.Blocks(title="SonoLingo", theme=theme) as app:
         with gr.Column():
             out = gr.Audio(label="Download", type="filepath")
             
-    btn.click(create_
+    btn.click(create_sonolingo_drill, inputs=[file_input, lang_drop, voice_input, password_input], outputs=out)
+
+app.launch()
