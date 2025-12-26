@@ -18,16 +18,16 @@ ELEVENLABS_KEY = os.getenv("ELEVEN_KEY")
 OPENAI_KEY = os.getenv("OPENAI_KEY")
 
 # ==========================================
-# 🎭 VOICE TEAMS (UPDATED)
+# 🎭 VOICE TEAMS
 # ==========================================
 VOICE_PAIRS = {
     "Female": { 
-        "source": "21m00Tcm4TlvDq8ikWAM",  # Rachel (English Guide)
-        "target": "EXAVITQu4vr4xnSDxMaL"   # Sarah (German Target)
+        "source": "21m00Tcm4TlvDq8ikWAM",  # Rachel (English)
+        "target": "EXAVITQu4vr4xnSDxMaL"   # Sarah (German)
     },
     "Male": { 
-        "source": "TxGEqnHWrfWFTfGW9XjX",  # Josh (English Guide)
-        "target": "ErXwobaYiN019PkySvjV"   # <--- SWAPPED TO ANTONI (Best Multilingual)
+        "source": "TxGEqnHWrfWFTfGW9XjX",  # Josh (English)
+        "target": "onwK4e9ZLuTAKqWW03F9"   # <--- SWAPPED TO DANIEL (Deep/Stable)
     },
     "Child": { 
         "source": "21m00Tcm4TlvDq8ikWAM", 
@@ -55,18 +55,20 @@ BGM_LINKS = {
 }
 
 # ==========================================
-# 😊 SETTINGS
+# 😊 SETTINGS (FLAT & STABLE)
 # ==========================================
-GUIDE_SETTINGS = {"stability": 0.90, "style": 0.0, "similarity": 0.8}
+# Guide: Max stability for clear English
+GUIDE_SETTINGS = {"stability": 0.95, "style": 0.0, "similarity": 0.8}
 
+# Target: Style 0.0 prevents shouting/hissing. Stability 0.65 is safe.
 EMOTION_PRESETS = {
-    "Calm":          {"stability": 0.60, "style": 0.0}, 
+    "Calm":          {"stability": 0.65, "style": 0.0}, 
     "Friendly":      {"stability": 0.60, "style": 0.0},
-    "Happy":         {"stability": 0.55, "style": 0.0}, 
-    "Curious":       {"stability": 0.55, "style": 0.0},
-    "Encouraging":   {"stability": 0.55, "style": 0.0},
+    "Happy":         {"stability": 0.60, "style": 0.0}, 
+    "Curious":       {"stability": 0.60, "style": 0.0},
+    "Encouraging":   {"stability": 0.60, "style": 0.0},
     "Understanding": {"stability": 0.65, "style": 0.0},
-    "Professional":  {"stability": 0.80, "style": 0.0} 
+    "Professional":  {"stability": 0.85, "style": 0.0} 
 }
 
 MOOD_POOLS = {
@@ -85,23 +87,30 @@ except Exception as e:
     print(f"Startup Error: {e}")
 
 # ==========================================
-# 🧠 THE BRAIN (STRICTER GUARD)
+# 🧠 THE BRAIN (STRICT 2-STEP SLICING)
 # ==========================================
 def smart_segment_sentence(english, target, target_lang_name):
-    if not english or not target: return []
+    if not english or not target: return {"words": [], "phrases": []}
     
+    # Prompt asks for TWO lists: individual words AND grammatical phrases
     prompt = f"""
     I have a sentence in English: "{english}" 
     and its translation in {target_lang_name}: "{target}".
 
-    Break this into a teaching sequence JSON.
-    CRITICAL: The 'tg' field MUST be in {target_lang_name}. Do NOT translate it back to English.
+    TASK 1: Extract key individual words (Subject, Verb, Object).
+    TASK 2: Split the sentence into grammatical phrases (chunks).
 
-    Return ONLY valid JSON:
+    CRITICAL: The 'tg' field MUST be in {target_lang_name}.
+    
+    Return JSON format:
     {{
-        "pairs": [
-            {{"en": "english substring", "tg": "{target_lang_name} substring", "type": "word"}},
-            {{"en": "english phrase", "tg": "{target_lang_name} phrase", "type": "phrase"}}
+        "words": [
+            {{"en": "word1", "tg": "translated_word1"}},
+            {{"en": "word2", "tg": "translated_word2"}}
+        ],
+        "phrases": [
+            {{"en": "phrase1", "tg": "translated_phrase1"}},
+            {{"en": "phrase2", "tg": "translated_phrase2"}}
         ]
     }}
     """
@@ -112,25 +121,24 @@ def smart_segment_sentence(english, target, target_lang_name):
             response_format={"type": "json_object"}
         )
         data = json.loads(response.choices[0].message.content)
-        segments = data.get('pairs', [])
         
-        # --- STRICT SIMILARITY GUARD ---
-        for item in segments:
-            en_txt = item['en'].lower().strip()
-            tg_txt = item['tg'].lower().strip()
+        # Guard: Check for bad data (lazy AI returning English)
+        for list_name in ['words', 'phrases']:
+            clean_list = []
+            for item in data.get(list_name, []):
+                en_txt = item['en'].lower().strip()
+                tg_txt = item['tg'].lower().strip()
+                # Similarity Guard (>60% match = rejected)
+                similarity = difflib.SequenceMatcher(None, en_txt, tg_txt).ratio()
+                if similarity < 0.60: 
+                    clean_list.append(item)
+            data[list_name] = clean_list
             
-            # If text is basically identical (>50% match), reject it.
-            # This catches "I eat" (en) vs "I eat" (tg-error)
-            similarity = difflib.SequenceMatcher(None, en_txt, tg_txt).ratio()
-            
-            if similarity > 0.50:
-                # Fallback to the original file translation
-                return [{"en": english, "tg": target}]
-                
-        return segments
+        return data
 
     except Exception as e:
-        return [{"en": english, "tg": target}]
+        print(f"GPT Error: {e}")
+        return {"words": [], "phrases": [{"en": english, "tg": target}]}
 
 # ==========================================
 # 🎙️ AUDIO GENERATOR
@@ -141,12 +149,13 @@ def generate_audio_segment(text, voice_id, emotion_name="Calm", is_guide=False):
 
     if is_guide:
         s_val = GUIDE_SETTINGS["stability"]
-        st_val = GUIDE_SETTINGS["style"]
+        st_val = 0.0 # Force Flat
         sim_val = GUIDE_SETTINGS["similarity"]
     else:
+        # Target Settings - STYLE 0.0 IS CRITICAL FOR "NO SHOUTING"
         settings = EMOTION_PRESETS.get(emotion_name, EMOTION_PRESETS["Calm"])
         s_val = settings["stability"]
-        st_val = settings["style"]
+        st_val = 0.0 
         sim_val = 0.75
 
     try:
@@ -241,38 +250,48 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
     
     pause_long = AudioSegment.silent(duration=1800) 
     pause_short = AudioSegment.silent(duration=1100)
-    pause_micro = AudioSegment.silent(duration=600)
 
     for english_sent, target_sent in sentences:
         
-        segments = smart_segment_sentence(english_sent, target_sent, target_lang_name)
-        
-        for item in segments:
-            en_text = item.get('en', '')
-            tg_text = item.get('tg', '')
-            if not en_text or not tg_text: continue
+        # 1. GET DATA (Words vs Phrases)
+        segments_data = smart_segment_sentence(english_sent, target_sent, target_lang_name)
+        word_list = segments_data.get('words', [])
+        phrase_list = segments_data.get('phrases', [])
 
-            # A. GUIDE (English)
-            en_audio = generate_audio_segment(en_text, source_voice_id, is_guide=True)
-            
-            # B. TARGET (German)
-            emo_1 = random.choice(available_emotions)
-            tg_audio_1 = generate_audio_segment(tg_text, target_voice_id, emotion_name=emo_1)
-            
-            emo_2 = random.choice(available_emotions)
-            tg_audio_2 = generate_audio_segment(tg_text, target_voice_id, emotion_name=emo_2)
-            
-            # Stitch
-            final_audio += en_audio + pause_short + tg_audio_1 + pause_long
-            final_audio += en_audio + pause_short + tg_audio_2 + pause_long
-            
-            # C. BURST
-            b1 = generate_audio_segment(tg_text, target_voice_id, "Calm") 
-            b2 = generate_audio_segment(f"{tg_text}?", target_voice_id, "Curious") 
-            b3 = generate_audio_segment(f"{tg_text}!", target_voice_id, "Happy") 
+        # --- STEP 1: FULL SENTENCE (English Only) ---
+        # "Read the column A which is English first as whole"
+        full_en_audio = generate_audio_segment(english_sent, source_voice_id, is_guide=True)
+        final_audio += full_en_audio + pause_long
 
-            final_audio += b1 + pause_micro + b2 + pause_micro + b3
-            final_audio += pause_long
+        # --- STEP 2: WORD DRILL ---
+        # "first it should make repetitions of each word separately"
+        for item in word_list:
+            en_text = item['en']
+            tg_text = item['tg']
+            
+            # EN -> Target -> Target
+            en_aud = generate_audio_segment(en_text, source_voice_id, is_guide=True)
+            emo = random.choice(available_emotions)
+            tg_aud_1 = generate_audio_segment(tg_text, target_voice_id, emotion_name=emo)
+            tg_aud_2 = generate_audio_segment(tg_text, target_voice_id, emotion_name=emo) # Repeat same emotion or random? Same is safer.
+            
+            final_audio += en_aud + pause_short + tg_aud_1 + pause_short + tg_aud_2 + pause_long
+
+        # --- STEP 3: PHRASE DRILL ---
+        # "then it should slice it in phrases and then start repeating the slices"
+        for item in phrase_list:
+            en_text = item['en']
+            tg_text = item['tg']
+            
+            en_aud = generate_audio_segment(en_text, source_voice_id, is_guide=True)
+            emo = random.choice(available_emotions)
+            tg_aud_1 = generate_audio_segment(tg_text, target_voice_id, emotion_name=emo)
+            tg_aud_2 = generate_audio_segment(tg_text, target_voice_id, emotion_name=emo)
+            
+            final_audio += en_aud + pause_short + tg_aud_1 + pause_short + tg_aud_2 + pause_long
+            
+        # End of sentence pause
+        final_audio += pause_long
 
     if bgm_type != "None":
         final_audio = add_background_music(final_audio, bgm_type)
