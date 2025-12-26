@@ -27,7 +27,7 @@ VOICE_PAIRS = {
     },
     "Male": { 
         "source": "TxGEqnHWrfWFTfGW9XjX",  # Josh (English)
-        "target": "onwK4e9ZLuTAKqWW03F9"   # <--- SWAPPED TO DANIEL (Deep/Stable)
+        "target": "onwK4e9ZLuTAKqWW03F9"   # Daniel (Deep/Stable)
     },
     "Child": { 
         "source": "21m00Tcm4TlvDq8ikWAM", 
@@ -60,7 +60,7 @@ BGM_LINKS = {
 # Guide: Max stability for clear English
 GUIDE_SETTINGS = {"stability": 0.95, "style": 0.0, "similarity": 0.8}
 
-# Target: Style 0.0 prevents shouting/hissing. Stability 0.65 is safe.
+# Target: Style 0.0 prevents shouting/hissing.
 EMOTION_PRESETS = {
     "Calm":          {"stability": 0.65, "style": 0.0}, 
     "Friendly":      {"stability": 0.60, "style": 0.0},
@@ -87,12 +87,11 @@ except Exception as e:
     print(f"Startup Error: {e}")
 
 # ==========================================
-# 🧠 THE BRAIN (STRICT 2-STEP SLICING)
+# 🧠 THE BRAIN (STRICT SLICING)
 # ==========================================
 def smart_segment_sentence(english, target, target_lang_name):
     if not english or not target: return {"words": [], "phrases": []}
     
-    # Prompt asks for TWO lists: individual words AND grammatical phrases
     prompt = f"""
     I have a sentence in English: "{english}" 
     and its translation in {target_lang_name}: "{target}".
@@ -122,13 +121,12 @@ def smart_segment_sentence(english, target, target_lang_name):
         )
         data = json.loads(response.choices[0].message.content)
         
-        # Guard: Check for bad data (lazy AI returning English)
+        # Guards
         for list_name in ['words', 'phrases']:
             clean_list = []
             for item in data.get(list_name, []):
                 en_txt = item['en'].lower().strip()
                 tg_txt = item['tg'].lower().strip()
-                # Similarity Guard (>60% match = rejected)
                 similarity = difflib.SequenceMatcher(None, en_txt, tg_txt).ratio()
                 if similarity < 0.60: 
                     clean_list.append(item)
@@ -137,7 +135,6 @@ def smart_segment_sentence(english, target, target_lang_name):
         return data
 
     except Exception as e:
-        print(f"GPT Error: {e}")
         return {"words": [], "phrases": [{"en": english, "tg": target}]}
 
 # ==========================================
@@ -149,10 +146,10 @@ def generate_audio_segment(text, voice_id, emotion_name="Calm", is_guide=False):
 
     if is_guide:
         s_val = GUIDE_SETTINGS["stability"]
-        st_val = 0.0 # Force Flat
+        st_val = 0.0 
         sim_val = GUIDE_SETTINGS["similarity"]
     else:
-        # Target Settings - STYLE 0.0 IS CRITICAL FOR "NO SHOUTING"
+        # Target Settings
         settings = EMOTION_PRESETS.get(emotion_name, EMOTION_PRESETS["Calm"])
         s_val = settings["stability"]
         st_val = 0.0 
@@ -249,48 +246,55 @@ def create_sonolingo_drill(file_path, target_lang_name, voice_pair_name, mood_ty
     final_audio = AudioSegment.empty()
     
     pause_long = AudioSegment.silent(duration=1800) 
-    pause_short = AudioSegment.silent(duration=1100)
+    pause_medium = AudioSegment.silent(duration=1200)
+    pause_short = AudioSegment.silent(duration=800)
+    pause_micro = AudioSegment.silent(duration=400) # For burst
 
     for english_sent, target_sent in sentences:
         
-        # 1. GET DATA (Words vs Phrases)
+        # 1. GET DATA
         segments_data = smart_segment_sentence(english_sent, target_sent, target_lang_name)
         word_list = segments_data.get('words', [])
         phrase_list = segments_data.get('phrases', [])
 
-        # --- STEP 1: FULL SENTENCE (English Only) ---
-        # "Read the column A which is English first as whole"
+        # --- STEP 1: FULL SENTENCE READ ---
         full_en_audio = generate_audio_segment(english_sent, source_voice_id, is_guide=True)
         final_audio += full_en_audio + pause_long
 
         # --- STEP 2: WORD DRILL ---
-        # "first it should make repetitions of each word separately"
         for item in word_list:
             en_text = item['en']
             tg_text = item['tg']
             
-            # EN -> Target -> Target
-            en_aud = generate_audio_segment(en_text, source_voice_id, is_guide=True)
+            # Generate Once to maintain rhythm
+            en_clip = generate_audio_segment(en_text, source_voice_id, is_guide=True)
             emo = random.choice(available_emotions)
-            tg_aud_1 = generate_audio_segment(tg_text, target_voice_id, emotion_name=emo)
-            tg_aud_2 = generate_audio_segment(tg_text, target_voice_id, emotion_name=emo) # Repeat same emotion or random? Same is safer.
+            tg_clip = generate_audio_segment(tg_text, target_voice_id, emotion_name=emo)
             
-            final_audio += en_aud + pause_short + tg_aud_1 + pause_short + tg_aud_2 + pause_long
+            # SEQUENCE: (En + Tg) x 3
+            for _ in range(3):
+                final_audio += en_clip + pause_short + tg_clip + pause_medium
+            
+            # BURST: Tg x 3
+            final_audio += tg_clip + pause_micro + tg_clip + pause_micro + tg_clip + pause_long
 
         # --- STEP 3: PHRASE DRILL ---
-        # "then it should slice it in phrases and then start repeating the slices"
         for item in phrase_list:
             en_text = item['en']
             tg_text = item['tg']
             
-            en_aud = generate_audio_segment(en_text, source_voice_id, is_guide=True)
+            # Generate Once
+            en_clip = generate_audio_segment(en_text, source_voice_id, is_guide=True)
             emo = random.choice(available_emotions)
-            tg_aud_1 = generate_audio_segment(tg_text, target_voice_id, emotion_name=emo)
-            tg_aud_2 = generate_audio_segment(tg_text, target_voice_id, emotion_name=emo)
+            tg_clip = generate_audio_segment(tg_text, target_voice_id, emotion_name=emo)
             
-            final_audio += en_aud + pause_short + tg_aud_1 + pause_short + tg_aud_2 + pause_long
+            # SEQUENCE: (En + Tg) x 3
+            for _ in range(3):
+                final_audio += en_clip + pause_short + tg_clip + pause_medium
+                
+            # BURST: Tg x 3
+            final_audio += tg_clip + pause_micro + tg_clip + pause_micro + tg_clip + pause_long
             
-        # End of sentence pause
         final_audio += pause_long
 
     if bgm_type != "None":
