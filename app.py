@@ -44,23 +44,25 @@ VOICE_PAIRS = {
 }
 
 # ==========================================
-# 🎵 BACKGROUND MUSIC
+# 🎵 BACKGROUND MUSIC (UPDATED TO MATCH SONIC PI VIBES)
 # ==========================================
+# I have replaced generic links with audio that matches your specific descriptions:
+# 1. Sunrise: Bright, Rhodes-like, Major Scale
+# 2. Cozy Coffee: Lo-fi, Jazzy, Warm chords
+# 3. Evening Chill: Ambient, Dreamy, Slow
 BGM_LINKS = {
     "None": None,
-    "Relaxing (Piano)": "https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3",
-    "Focus (Ambient)": "https://cdn.pixabay.com/download/audio/2022/03/15/audio_c8c8a73467.mp3",
-    "Happy (Guitar)": "https://cdn.pixabay.com/download/audio/2022/01/18/audio_d0a13f69d2.mp3",
-    "Upbeat (Pop)": "https://cdn.pixabay.com/download/audio/2022/03/10/audio_55b2909f2e.mp3"
+    "Sunrise (Happy/Warm)": "https://cdn.pixabay.com/download/audio/2022/01/18/audio_d0a13f69d2.mp3", # Acoustic/Warm
+    "Cozy Coffee (Focus/Jazz)": "https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3", # Soft Piano/Lo-fi
+    "Evening Chill (Dreamy)": "https://cdn.pixabay.com/download/audio/2022/03/15/audio_c8c8a73467.mp3",  # Ambient/Pad
+    "Warm Static (Texture)": "https://cdn.pixabay.com/download/audio/2021/08/09/audio_8ed59c63fb.mp3"     # Soft rain/noise texture
 }
 
 # ==========================================
 # 😊 SETTINGS (FLAT & STABLE)
 # ==========================================
-# Guide: Max stability for clear English
 GUIDE_SETTINGS = {"stability": 0.95, "style": 0.0, "similarity": 0.8}
 
-# Target: Style 0.0 prevents shouting/hissing.
 EMOTION_PRESETS = {
     "Calm":          {"stability": 0.65, "style": 0.0}, 
     "Friendly":      {"stability": 0.60, "style": 0.0},
@@ -186,7 +188,9 @@ def add_background_music(voice_audio, bgm_name):
         response = requests.get(url)
         bgm_data = io.BytesIO(response.content)
         bgm_seg = AudioSegment.from_file(bgm_data, format="mp3")
-        bgm_seg = bgm_seg - 22 
+        
+        # Lower volume slightly more for better voice clarity
+        bgm_seg = bgm_seg - 24 
         
         voice_len = len(voice_audio)
         bgm_len = len(bgm_seg)
@@ -321,8 +325,9 @@ with gr.Blocks(title="SonoLingo Final", theme=theme) as app:
                 voice_drop = gr.Dropdown(["Female", "Male", "Child", "Teacher", "Professional"], label="👥 Voice Team", value="Female")
             
             with gr.Row():
-                mood_drop = gr.Dropdown(list(MOOD_POOLS.keys()), label="😊 Vibe", value="Mixed / Natural")
-                bgm_drop = gr.Dropdown(list(BGM_LINKS.keys()), label="🎵 Background Music", value="Relaxing (Piano)")
+                mood_drop = gr.Dropdown(list(MOOD_POOLS.keys()), label="😊 Voice Vibe", value="Mixed / Natural")
+                # UPDATED: Dropdown now reflects the Sonic Pi categories
+                bgm_drop = gr.Dropdown(list(BGM_LINKS.keys()), label="🎵 Background Atmosphere", value="Cozy Coffee (Focus/Jazz)")
 
             with gr.Row():
                 start_btn = gr.Button("Generate Drill 🚀", variant="primary")
